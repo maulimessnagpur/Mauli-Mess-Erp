@@ -1,0 +1,170 @@
+import express from 'express'
+import cors from 'cors'
+import helmet from 'helmet'
+import dotenv from 'dotenv'
+import morgan from 'morgan'
+import { createLogger, transports, format } from 'winston'
+import connectDB from './config/database.js'
+import { rateLimit } from 'express-rate-limit'
+import { limiter as authLimiter } from './middleware/rateLimit.js'
+
+// Import routes
+import authRoutes from './routes/auth.js'
+import customerRoutes from './routes/customers.js'
+import userRoutes from './routes/users.js'
+import membershipRoutes from './routes/memberships.js'
+import planRoutes from './routes/plans.js'
+import requestRoutes from './routes/requests.js'
+import mealRoutes from './routes/meals.js'
+import deliveryRoutes from './routes/deliveries.js'
+import paymentRoutes from './routes/payments.js'
+import reportRoutes from './routes/reports.js'
+import feedbackRoutes from './routes/feedback.js'
+import complaintRoutes from './routes/complaints.js'
+import notificationRoutes from './routes/notifications.js'
+import settingRoutes from './routes/settings.js'
+
+import { errorMiddleware } from './middleware/error.js'
+import { startScheduledJobs } from './services/cronService.js'
+
+// Load environment variables
+dotenv.config({ path: '.env' })
+
+// Connect to MongoDB
+connectDB()
+startScheduledJobs()
+
+// Configure logger
+const logger = createLogger({
+  level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+  format: format.combine(
+    format.timestamp(),
+    format.errors({ stack: true }),
+    format.json()
+  ),
+  transports: [
+    new transports.File({ filename: 'logs/error.log', level: 'error' }),
+    new transports.File({ filename: 'logs/combined.log' })
+  ]
+})
+
+if (process.env.NODE_ENV !== 'production') {
+  logger.add(new transports.Console({
+    format: format.combine(
+      format.colorize(),
+      format.simple()
+    )
+  }))
+}
+
+// Create Express app
+const app = express()
+const PORT = process.env.PORT || 5000
+
+// Security middleware
+app.use(helmet({
+  contentSecurityPolicy: false // Disabled for local development
+}))
+
+// CORS configuration
+app.use(cors({
+  origin: process.env.NODE_ENV === 'production'
+    ? ['https://yourdomain.com', 'https://www.yourdomain.com']
+    : ['http://localhost:5173', 'http://localhost:5174'],
+  credentials: true
+}))
+
+// Body parsing middleware
+app.use(express.json({ limit: '10mb' }))
+app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+app.use('/uploads', express.static('uploads'))
+
+// Request logging (only in development)
+if (process.env.NODE_ENV !== 'production') {
+  app.use(morgan('dev'))
+}
+
+// Rate limiting
+const generalLimiter = rateLimit({
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 900000,
+  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 100,
+  message: {
+    error: 'Too many requests, please try again later.'
+  }
+})
+
+app.use('/api/v1', generalLimiter)
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    version: '1.0.0',
+    environment: process.env.NODE_ENV
+  })
+})
+
+// API Routes
+app.use('/api/v1/auth', authLimiter, authRoutes)
+app.use('/api/v1/users', userRoutes)
+app.use('/api/v1/customers', customerRoutes)
+app.use('/api/v1/plans', planRoutes)
+app.use('/api/v1/memberships', membershipRoutes)
+app.use('/api/v1/requests', requestRoutes)
+app.use('/api/v1/meals', mealRoutes)
+app.use('/api/v1/deliveries', deliveryRoutes)
+app.use('/api/v1/payments', paymentRoutes)
+app.use('/api/v1/reports', reportRoutes)
+app.use('/api/v1/feedback', feedbackRoutes)
+app.use('/api/v1/complaints', complaintRoutes)
+app.use('/api/v1/notifications', notificationRoutes)
+app.use('/api/v1/settings', settingRoutes)
+
+// Root endpoint
+app.get('/', (req, res) => {
+  res.json({
+    message: 'Mauli Mess ERP API',
+    version: '1.0.0',
+    endpoints: {
+      health: '/health',
+      auth: '/api/v1/auth',
+      docs: '/docs' // Swagger would be added here
+    }
+  })
+})
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({
+    error: 'Not Found',
+    message: `Cannot ${req.method} ${req.path}`
+  })
+})
+
+// Error handling middleware
+app.use(errorMiddleware)
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  logger.info('SIGTERM received, shutting down gracefully')
+  server.close(() => {
+    logger.info('Server closed')
+    process.exit(0)
+  })
+})
+
+process.on('SIGINT', () => {
+  logger.info('SIGINT received, shutting down gracefully')
+  server.close(() => {
+    logger.info('Server closed')
+    process.exit(0)
+  })
+})
+
+// Start server
+const server = app.listen(PORT, () => {
+  logger.info(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`)
+  logger.info(`📞 API available at http://localhost:${PORT}`)
+})
+
+export default server

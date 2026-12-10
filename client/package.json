@@ -10,8 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@clerk/clerk-react": "^5.61.12",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.22.0",
+    "framer-motion": "^15.0.2",
+    "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",

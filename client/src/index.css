@@ -1,1 +1,40 @@
 @import "tailwindcss";
+
+@theme {
+  /* Modern Pure-Veg Emerald & Botanical Green */
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-500: #15803d;
+  --color-brand-600: #14532d;
+  --color-brand-700: #0f3d22;
+  --color-brand-800: #0a2b18;
+  --color-brand-900: #071f11;
+
+  /* Modern Warm Saffron / Terracotta Spice Accent */
+  --color-spice-50: #fff7ed;
+  --color-spice-100: #ffedd5;
+  --color-spice-200: #fed7aa;
+  --color-spice-500: #ea580c;
+  --color-spice-600: #c2410c;
+  --color-spice-700: #9a3412;
+
+  /* Gold / Turmeric Highlight */
+  --color-turmeric-400: #fbbf24;
+  --color-turmeric-500: #f59e0b;
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #faf8f4;
+    color: #1c1917;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

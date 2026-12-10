@@ -1,0 +1,53 @@
+import api from './axios'
+
+export const erpApi = {
+  getPlans: () => api.get('/plans').then((r) => r.data.data),
+  createPlan: (payload) => api.post('/plans', payload).then((r) => r.data.data),
+
+  getSettings: () => api.get('/settings').then((r) => r.data.data),
+  updateSettings: (payload) => api.put('/settings', payload).then((r) => r.data),
+  uploadUpiQr: (file) => {
+    const fd = new FormData()
+    fd.append('qr', file)
+    return api.post('/settings/upi-qr', fd).then((r) => r.data.data)
+  },
+
+  getCustomers: (params) => api.get('/customers', { params }).then((r) => r.data.data),
+  createCustomer: (payload) => api.post('/customers', payload).then((r) => r.data.data),
+  updateCustomer: (id, payload) => api.patch(`/customers/${id}`, payload).then((r) => r.data.data),
+  getMyCustomerProfile: () => api.get('/customers/me').then((r) => r.data.data),
+  updateMyCustomerProfile: (payload) => api.patch('/customers/me', payload).then((r) => r.data.data),
+
+  getMemberships: (params) => api.get('/memberships', { params }).then((r) => r.data.data),
+  assignMembership: (payload) => api.post('/memberships', payload).then((r) => r.data.data),
+
+  getRequests: () => api.get('/requests').then((r) => r.data.data),
+  getMyRequests: () => api.get('/requests/mine').then((r) => r.data.data),
+  submitRequest: (payload) => api.post('/requests', payload).then((r) => r.data.data),
+  decideRequest: (id, payload) => api.patch(`/requests/${id}/decide`, payload).then((r) => r.data.data),
+  cancelRequest: (id) => api.delete(`/requests/${id}`).then((r) => r.data),
+
+  getDailyMealSheet: (date) => api.get('/meals/daily', { params: { date } }).then((r) => r.data.data),
+
+  getDeliveries: (params) => api.get('/deliveries', { params }).then((r) => r.data.data),
+  generateDeliveries: (date) => api.post('/deliveries/generate', { date }).then((r) => r.data.data),
+  bulkAssignDeliveries: (payload) => api.patch('/deliveries/bulk-assign', payload).then((r) => r.data),
+  updateDeliveryStatus: (id, payload) => api.patch(`/deliveries/${id}/status`, payload).then((r) => r.data.data),
+
+  getPayments: (params) => api.get('/payments', { params }).then((r) => r.data.data),
+  getMyPayments: () => api.get('/payments/mine').then((r) => r.data.data),
+  submitPaymentProof: (formData) => api.post('/payments', formData).then((r) => r.data.data),
+  verifyPayment: (id, payload) => api.patch(`/payments/${id}/verify`, payload).then((r) => r.data.data),
+  recordOfflinePayment: (payload) => api.post('/payments/offline', payload).then((r) => r.data.data),
+
+  getFeedback: () => api.get('/feedback').then((r) => r.data.data),
+  submitFeedback: (payload) => api.post('/feedback', payload).then((r) => r.data.data),
+  getComplaints: () => api.get('/complaints').then((r) => r.data.data),
+  getMyComplaints: () => api.get('/complaints/mine').then((r) => r.data.data),
+  submitComplaint: (payload) => api.post('/complaints', payload).then((r) => r.data.data),
+  updateComplaint: (id, payload) => api.patch(`/complaints/${id}`, payload).then((r) => r.data.data),
+
+  getNotifications: () => api.get('/notifications').then((r) => r.data.data),
+  markNotificationsRead: () => api.patch('/notifications/read-all').then((r) => r.data),
+  getDashboardReport: () => api.get('/reports/dashboard').then((r) => r.data.data),
+}

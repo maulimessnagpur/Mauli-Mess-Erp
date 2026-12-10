@@ -4,22 +4,36 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
 })
 
-// Runs before EVERY request: attach the login token if we have one
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken')
+let tokenGetter = null
+
+export function setAuthTokenGetter(getter) {
+  tokenGetter = getter
+}
+
+// Attach Clerk JWT or local accessToken on every request
+api.interceptors.request.use(async (config) => {
+  let token = null
+  if (typeof tokenGetter === 'function') {
+    try {
+      token = await tokenGetter()
+    } catch {
+      token = null
+    }
+  }
+  if (!token) {
+    token = localStorage.getItem('accessToken')
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
 })
 
-// Runs after EVERY response: handle expired logins
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('accessToken')
-      // Only redirect if we aren't already on the login page
       if (!window.location.pathname.startsWith('/login')) {
         window.location.href = '/login'
       }
