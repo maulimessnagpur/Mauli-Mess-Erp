@@ -332,7 +332,7 @@ export default function Home() {
             {
               icon: CheckCircle2,
               title: 'Extra Guest Tiffins',
-              desc: 'Friends or family visiting? Add extra Lunch or Dinner tiffins at ₹75 each right from your Customer Portal.',
+              desc: `Friends or family visiting? Add extra Lunch or Dinner tiffins at ₹${settings.extraTiffinPrice} each right from your Customer Portal.`,
             },
             {
               icon: ShieldCheck,

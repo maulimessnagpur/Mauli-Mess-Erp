@@ -121,7 +121,7 @@ export default function Plans() {
             <div>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-stone-900">{plan.name}</h2>
-                {plan.popular && <Badge status="active">Most Popular</Badge>}
+                {plan.popular && <Badge status="active">{plan.badgeText || 'Most Popular'}</Badge>}
               </div>
               <p className="mt-2 text-sm text-stone-600">{plan.description}</p>
 
@@ -143,10 +143,15 @@ export default function Plans() {
                   <Check className="h-4 w-4 shrink-0 text-brand-600" />
                   Schedule: {plan.schedule === 'daily' ? 'Monday to Sunday' : 'Monday to Saturday'}
                 </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 shrink-0 text-brand-600" />
-                  Skip / pause requests supported
-                </li>
+                {(Array.isArray(plan.features) && plan.features.length > 0
+                  ? plan.features
+                  : ['Skip / pause requests supported']
+                ).map((feat, idx) => (
+                  <li key={idx} className="flex items-center gap-2">
+                    <Check className="h-4 w-4 shrink-0 text-brand-600" />
+                    {feat}
+                  </li>
+                ))}
               </ul>
             </div>
 

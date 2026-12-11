@@ -56,8 +56,8 @@ export const defaultSettings = {
   'whatsapp_notifications': false,
 
   // UPI settings
-  'default_vupi_qr_id': 'gpay:9000000001@oksbi',
-  'default_vupi_id': '9000000001@oksbi',
+  'default_vupi_qr_id': '',
+  'default_vupi_id': '',
   'upin_pattern': '^\\d+$',
 
   // Area settings (Nagpur 22 zones)

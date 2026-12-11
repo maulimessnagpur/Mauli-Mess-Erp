@@ -1,62 +1,65 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-    BookOpen,
-    Calculator,
-    CalendarRange,
-    FileText,
-    HelpCircle,
-    Home,
-    LayoutDashboard,
-    MapPin,
-    Menu,
-    MessageCircle,
-    Phone,
-    PhoneCall,
-    UtensilsCrossed,
-    X,
-} from 'lucide-react'
-import { UserButton } from '@clerk/clerk-react'
+import BrandLogo from '../components/BrandLogo'
+import { APP_ICONS } from '../config/icons'
+import { UserButton } from '@clerk/react'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
 import { ROLE_HOME } from '../config/roles'
 import { NAGPUR_ZONES } from '../data/nagpurZones'
 import PureVegBadge from '../components/PureVegBadge'
 import Button from '../components/ui/Button'
+import api from '../api/axios'
 
 const SECTIONS = [
     {
         heading: 'Meal Service',
         items: [
-            { to: '/', label: 'Overview', icon: Home, end: true },
-            { to: '/plans', label: 'Monthly Plans', icon: CalendarRange },
-            { to: '/menu', label: 'Weekly Menu', icon: UtensilsCrossed },
-            { to: '/areas', label: 'Nagpur Zones', icon: MapPin, badge: '22' },
+            { to: '/', label: 'Overview', icon: APP_ICONS.publicNav.overview, end: true },
+            { to: '/plans', label: 'Monthly Plans', icon: APP_ICONS.publicNav.plans },
+            { to: '/menu', label: 'Weekly Menu', icon: APP_ICONS.publicNav.menu },
+            { to: '/areas', label: 'Nagpur Zones', icon: APP_ICONS.publicNav.areas, badge: '22' },
         ],
     },
     {
         heading: 'Kitchen & Info',
         items: [
-            { to: '/about', label: 'About Kitchen', icon: BookOpen },
-            { to: '/contact', label: 'Contact Desk', icon: PhoneCall },
-            { to: '/faq', label: 'Help & FAQ', icon: HelpCircle },
-            { to: '/terms', label: 'Terms of Service', icon: FileText },
+            { to: '/about', label: 'About Kitchen', icon: APP_ICONS.publicNav.about },
+            { to: '/contact', label: 'Contact Desk', icon: APP_ICONS.publicNav.contact },
+            { to: '/faq', label: 'Help & FAQ', icon: APP_ICONS.publicNav.faq },
+            { to: '/terms', label: 'Terms of Service', icon: APP_ICONS.publicNav.terms },
         ],
     },
 ]
 
+const MenuIcon = APP_ICONS.menu
+const CloseIcon = APP_ICONS.close
+const EstimatorIcon = APP_ICONS.publicNav.estimator
+const PortalIcon = APP_ICONS.publicNav.portal
+const WhatsAppIcon = APP_ICONS.contact.whatsapp
+const PhoneIcon = APP_ICONS.contact.phone
+
 export default function PublicLayout() {
     const navigate = useNavigate()
     const [sidebarOpen, setSidebarOpen] = useState(false)
-    const { user, isLoggedIn, isClerkEnabled, logout } = useAuth()
+    const { user, isLoggedIn } = useAuth()
     const { settings, plans } = useErp()
+
+    useEffect(() => {
+        api.get('/health', { baseURL: (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '') }).catch(() => {})
+    }, [])
 
     const [estSlots, setEstSlots] = useState('both')
     const [estSchedule, setEstSchedule] = useState('mon_sat')
     const [estZoneName, setEstZoneName] = useState('Dharampeth')
 
-    const phone = settings.whatsappNumber || '919000000001'
+    const whatsappDigits = (settings.whatsappNumber || settings.supportPhone || '').replace(/\D/g, '')
+    const callHref = settings.supportPhone
+        ? `tel:${settings.supportPhone.replace(/\s+/g, '')}`
+        : whatsappDigits
+          ? `tel:+${whatsappDigits}`
+          : '/contact'
     const portalPath = ROLE_HOME[user?.role] || '/account'
 
     const matchedPlan = useMemo(() => {
@@ -96,13 +99,11 @@ export default function PublicLayout() {
                             aria-expanded={sidebarOpen}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700"
                         >
-                            <Menu className="h-5 w-5" />
+                            <MenuIcon className="h-5 w-5" />
                         </button>
 
                         <Link to="/" className="flex items-center gap-2.5">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
-                                <UtensilsCrossed className="h-4.5 w-4.5" />
-                            </span>
+                            <BrandLogo wrapperClass="h-11 w-11 rounded-xl" />
                             <div className="leading-tight">
                                 <span className="block text-base font-bold tracking-tight text-stone-900">
                                     Mauli Mess
@@ -122,7 +123,7 @@ export default function PublicLayout() {
                             onClick={() => setSidebarOpen(true)}
                             className="hidden items-center gap-1.5 rounded-lg border border-stone-200 bg-[#faf8f4] px-3 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-brand-500 hover:text-brand-700 md:inline-flex"
                         >
-                            <Calculator className="h-3.5 w-3.5 text-spice-500" />
+                            <EstimatorIcon className="h-3.5 w-3.5 text-spice-500" />
                             Plan Estimator
                         </button>
 
@@ -134,17 +135,7 @@ export default function PublicLayout() {
                                 >
                                     Open Portal
                                 </Link>
-                                {isClerkEnabled ? (
-                                    <UserButton />
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={logout}
-                                        className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                                    >
-                                        Sign out
-                                    </button>
-                                )}
+                                <UserButton />
                             </>
                         ) : (
                             <>
@@ -190,9 +181,7 @@ export default function PublicLayout() {
                             {/* Sidebar Header */}
                             <div className="flex items-center justify-between border-b border-[#e7e2da] px-4 py-4">
                                 <div className="flex items-center gap-2.5">
-                                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
-                                        <UtensilsCrossed className="h-4 w-4" />
-                                    </span>
+                                    <BrandLogo wrapperClass="h-10 w-10 rounded-lg" />
                                     <div className="leading-tight">
                                         <span className="block text-sm font-bold text-stone-900">Mauli Mess</span>
                                         <span className="block text-[11px] text-emerald-700">100% Pure Veg · Nagpur</span>
@@ -204,7 +193,7 @@ export default function PublicLayout() {
                                     aria-label="Close sidebar"
                                     className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
                                 >
-                                    <X className="h-4 w-4" />
+                                    <CloseIcon className="h-4 w-4" />
                                 </button>
                             </div>
 
@@ -258,7 +247,7 @@ export default function PublicLayout() {
                                 <div className="rounded-xl border border-[#e7e2da] bg-[#faf8f4] p-3.5">
                                     <div className="flex items-center justify-between border-b border-[#e7e2da] pb-2.5">
                                         <div className="flex items-center gap-1.5">
-                                            <Calculator className="h-4 w-4 text-spice-500" />
+                                            <EstimatorIcon className="h-4 w-4 text-spice-500" />
                                             <span className="text-xs font-bold text-stone-900">Quick Plan Estimator</span>
                                         </div>
                                         <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
@@ -378,7 +367,7 @@ export default function PublicLayout() {
                                         onClick={() => setSidebarOpen(false)}
                                         className="flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700"
                                     >
-                                        <LayoutDashboard className="h-4 w-4" />
+                                        <PortalIcon className="h-4 w-4" />
                                         Open My Portal
                                     </Link>
                                 ) : (
@@ -410,7 +399,7 @@ export default function PublicLayout() {
             </main>
 
             <footer className="border-t border-[#e7e2da] bg-white">
-                <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-stone-600 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 pb-20 pt-6 text-xs text-stone-600 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-16">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-stone-900">Mauli Mess · Dharampeth, Nagpur</span>
                         <span className="text-stone-300">|</span>
@@ -426,23 +415,43 @@ export default function PublicLayout() {
             </footer>
 
             {/* Floating WhatsApp & Call */}
-            <div className="fixed bottom-4 right-4 z-20 flex items-center gap-2">
-                <a
-                    href={`https://wa.me/${phone}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md hover:bg-brand-700"
-                >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp
-                </a>
-                <a
-                    href={`tel:+${phone}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 shadow-md hover:bg-stone-50"
-                >
-                    <Phone className="h-3.5 w-3.5" />
-                    Call
-                </a>
+            <div className="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2 sm:bottom-5 sm:right-5 sm:flex-row sm:items-center">
+                {whatsappDigits ? (
+                    <a
+                        href={`https://wa.me/${whatsappDigits}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md hover:bg-brand-700"
+                    >
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                        WhatsApp
+                    </a>
+                ) : (
+                    <Link
+                        to="/contact"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md hover:bg-brand-700"
+                    >
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                        WhatsApp
+                    </Link>
+                )}
+                {callHref.startsWith('tel:') ? (
+                    <a
+                        href={callHref}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 shadow-md hover:bg-stone-50"
+                    >
+                        <PhoneIcon className="h-3.5 w-3.5" />
+                        Call
+                    </a>
+                ) : (
+                    <Link
+                        to="/contact"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 shadow-md hover:bg-stone-50"
+                    >
+                        <PhoneIcon className="h-3.5 w-3.5" />
+                        Call
+                    </Link>
+                )}
             </div>
         </div>
     )

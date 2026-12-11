@@ -1,4 +1,5 @@
 import express from 'express'
+import { clerkClient } from '@clerk/express'
 import User from '../models/User.js'
 import { authenticate, authorize, asyncHandler } from '../middleware/auth.js'
 
@@ -17,16 +18,40 @@ router.get(
 router.post(
   '/',
   asyncHandler(async (req, res) => {
-    const { name, mobile, password = 'Test@123', role = 'delivery', area = 'Dharampeth' } = req.body
+    const { clerkId, name, mobile, email, role = 'delivery', area = 'Dharampeth' } = req.body
+
+    if (clerkId && !clerkId.startsWith('staff_')) {
+      await clerkClient.users.updateUserMetadata(clerkId, {
+        publicMetadata: { role },
+      })
+    }
+
     const user = await User.create({
-      clerkId: `staff_${Date.now()}`,
+      clerkId: clerkId || `staff_${Date.now()}`,
       name,
       mobile,
-      password,
+      email,
       role,
       locations: [{ area, address: `${area}, Nagpur`, isDefault: true }],
     })
     res.status(201).json({ success: true, data: user })
+  })
+)
+
+router.patch(
+  '/:id/role',
+  asyncHandler(async (req, res) => {
+    const { role } = req.body
+    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true })
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' })
+
+    if (user.clerkId && user.clerkId.startsWith('user_')) {
+      await clerkClient.users.updateUserMetadata(user.clerkId, {
+        publicMetadata: { role },
+      })
+    }
+
+    res.json({ success: true, data: user })
   })
 )
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ExternalLink, MapPin, Phone } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
 import Modal from '../../components/ui/Modal'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
@@ -18,7 +19,7 @@ export default function MyDeliveries() {
   const [failModal, setFailModal] = useState(null)
   const [failReason, setFailReason] = useState('')
 
-  const riderName = user?.name?.split(' (')[0] || 'Ramesh Kawale'
+  const riderName = user?.name?.split(' (')[0] || ''
 
   const filtered = useMemo(() => {
     return deliveries.filter((d) => {
@@ -79,7 +80,13 @@ export default function MyDeliveries() {
         </div>
       </div>
 
-      {filtered.map((item) => (
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="No deliveries scheduled for this view"
+          description="Assigned Lunch and Dinner drops for today will appear here once dispatched."
+        />
+      ) : (
+      filtered.map((item) => (
         <div key={item.id} className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -149,7 +156,8 @@ export default function MyDeliveries() {
             </Button>
           </div>
         </div>
-      ))}
+      ))
+      )}
 
       <Modal
         open={Boolean(failModal)}

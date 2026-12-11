@@ -1,23 +1,19 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom'
-import { LogOut, Truck } from 'lucide-react'
-import { UserButton } from '@clerk/clerk-react'
+import { UserButton } from '@clerk/react'
 import useAuth from '../hooks/useAuth'
+import { APP_ICONS } from '../config/icons'
 
 export default function DeliveryLayout() {
-  const { user, isClerkEnabled, logout } = useAuth()
   const navigate = useNavigate()
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
-  }
+  const { user, switchRole, allowedRoles = ['customer'] } = useAuth()
+  const HeaderIcon = APP_ICONS.delivery.header
 
   return (
     <div className="min-h-screen bg-[#f8f7f4]">
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-brand-700 text-white">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <Truck className="h-5 w-5 text-brand-100" />
+            <HeaderIcon className="h-5 w-5 text-brand-100" />
             <div>
               <span className="block text-sm font-semibold">Nagpur Delivery Console</span>
               <span className="block text-[11px] text-brand-100">
@@ -26,25 +22,41 @@ export default function DeliveryLayout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {allowedRoles.includes('customer') && (
+              <button
+                type="button"
+                onClick={() => { switchRole?.('customer'); navigate('/account/profile') }}
+                className="rounded-md bg-white/10 px-2 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                Profile
+              </button>
+            )}
+            {allowedRoles.includes('admin') && (
+              <button
+                type="button"
+                onClick={() => { switchRole?.('admin'); navigate('/admin') }}
+                className="rounded-md bg-white/10 px-2 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                Admin
+              </button>
+            )}
+            {allowedRoles.includes('super_admin') && (
+              <button
+                type="button"
+                onClick={() => { switchRole?.('super_admin'); navigate('/admin/owner-payments') }}
+                className="rounded-md bg-amber-400/20 px-2 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-400/30"
+              >
+                Super Admin
+              </button>
+            )}
             <Link
               to="/"
-              className="rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              className="rounded-md bg-white/10 px-2 py-1.5 text-xs font-medium text-white hover:bg-white/20"
             >
               Site
             </Link>
-            {isClerkEnabled ? (
-              <UserButton />
-            ) : (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Out
-              </button>
-            )}
+            <UserButton />
           </div>
         </div>
       </header>

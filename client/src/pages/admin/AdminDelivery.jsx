@@ -14,7 +14,7 @@ export default function AdminDelivery() {
   const riders = useMemo(() => staff.filter((s) => s.role === 'delivery' && s.status === 'active'), [staff])
   const [slotFilter, setSlotFilter] = useState('all')
   const [bulkArea, setBulkArea] = useState(NAGPUR_ZONES[0].name)
-  const [bulkRider, setBulkRider] = useState(riders[0]?.name || 'Ramesh Kawale')
+  const [bulkRider, setBulkRider] = useState(riders[0]?.name || '')
 
   const todayList = useMemo(() => {
     return deliveries.filter((d) => {

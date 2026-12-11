@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Bell, LogOut, Menu, Plus, UtensilsCrossed, X } from 'lucide-react'
-import { UserButton } from '@clerk/clerk-react'
+import BrandLogo from '../components/BrandLogo'
+import LoadingScreen from '../components/LoadingScreen'
+import { APP_ICONS } from '../config/icons'
+import { UserButton } from '@clerk/react'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
 
@@ -9,8 +11,12 @@ export default function PortalLayout({ title, sections, quickAction }) {
     const [open, setOpen] = useState(false)
     const [notifOpen, setNotifOpen] = useState(false)
     const navigate = useNavigate()
-    const { user, isClerkEnabled, logout } = useAuth()
-    const { notifications, getCustomerForUser, markNotificationsRead } = useErp()
+    const { user, switchRole, allowedRoles = ['customer'] } = useAuth()
+    const BellIcon = APP_ICONS.bell
+    const MenuIcon = APP_ICONS.menu
+    const PlusIcon = APP_ICONS.plus
+    const CloseIcon = APP_ICONS.close
+    const { notifications, getCustomerForUser, markNotificationsRead, isBootstrapping, hasBootstrapped } = useErp()
 
     const currentCustomer = user?.role === 'customer' ? getCustomerForUser(user) : null
     const visibleNotifications = notifications.filter((n) =>
@@ -37,9 +43,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                 to="/"
                 className="flex items-center gap-2.5 border-b border-[#e7e2da] px-4 py-4"
             >
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-                    <UtensilsCrossed className="h-4.5 w-4.5" />
-                </span>
+                <BrandLogo wrapperClass="h-11 w-11 rounded-xl" />
                 <div className="leading-tight">
                     <span className="block text-sm font-bold text-stone-900">{title}</span>
                     <span className="block text-[11px] text-emerald-700">Pure Veg · Nagpur</span>
@@ -101,14 +105,58 @@ export default function PortalLayout({ title, sections, quickAction }) {
                         onClick={() => setOpen(false)}
                         className="flex items-center justify-center gap-1.5 rounded-lg bg-spice-500 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-spice-600"
                     >
-                        <Plus className="h-3.5 w-3.5" />
+                        <PlusIcon className="h-3.5 w-3.5" />
                         {quickAction.label}
                     </Link>
                 )}
 
-                <div className="px-1 text-xs">
-                    <div className="font-semibold text-stone-900">{user?.name}</div>
-                    <div className="capitalize text-stone-500">{user?.role?.replace('_', ' ')}</div>
+                <div className="rounded-lg bg-[#faf8f4] p-2 text-xs">
+                    <div className="flex items-center justify-between">
+                        <span className="truncate font-semibold text-stone-900">{user?.name}</span>
+                        <span className="rounded bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold capitalize text-brand-800">
+                            {user?.role?.replace('_', ' ')}
+                        </span>
+                    </div>
+                    {allowedRoles.length > 1 && (
+                        <div className="mt-2 grid grid-cols-2 gap-1">
+                            {allowedRoles.includes('customer') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { switchRole?.('customer'); setOpen(false); navigate('/account/profile') }}
+                                    className="rounded border border-stone-200 bg-white px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                                >
+                                    Profile
+                                </button>
+                            )}
+                            {allowedRoles.includes('delivery') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { switchRole?.('delivery'); setOpen(false); navigate('/delivery') }}
+                                    className="rounded border border-stone-200 bg-white px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                                >
+                                    Delivery
+                                </button>
+                            )}
+                            {allowedRoles.includes('admin') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { switchRole?.('admin'); setOpen(false); navigate('/admin') }}
+                                    className="rounded border border-stone-200 bg-white px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                                >
+                                    Admin
+                                </button>
+                            )}
+                            {allowedRoles.includes('super_admin') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { switchRole?.('super_admin'); setOpen(false); navigate('/admin/owner-payments') }}
+                                    className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                >
+                                    Super Admin
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
@@ -134,7 +182,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                             aria-label="Close menu"
                             className="absolute right-3 top-3 rounded-lg p-1 text-stone-500 hover:bg-stone-100"
                         >
-                            <X className="h-4 w-4" />
+                            <CloseIcon className="h-4 w-4" />
                         </button>
                         {sidebarBody}
                     </aside>
@@ -150,7 +198,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                             aria-label="Open menu"
                             className="rounded-lg border border-stone-200 p-1.5 text-stone-700 hover:bg-stone-100 lg:hidden"
                         >
-                            <Menu className="h-5 w-5" />
+                            <MenuIcon className="h-5 w-5" />
                         </button>
                         <Link to="/" className="text-xs font-semibold text-stone-500 hover:text-brand-700">
                             ← Mauli Mess Public Site
@@ -164,7 +212,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                             aria-label="Notifications"
                             className="relative rounded-lg border border-stone-200 bg-white p-2 text-stone-600 hover:bg-stone-50"
                         >
-                            <Bell className="h-4 w-4" />
+                            <BellIcon className="h-4 w-4" />
                             {unreadCount > 0 && (
                                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-spice-500 px-1 text-[10px] font-bold text-white">
                                     {unreadCount}
@@ -203,24 +251,21 @@ export default function PortalLayout({ title, sections, quickAction }) {
                             </div>
                         )}
 
-                        {isClerkEnabled ? (
-                            <UserButton />
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={handleLogout}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                            >
-                                <LogOut className="h-3.5 w-3.5" />
-                                Sign out
-                            </button>
-                        )}
+                        <UserButton />
                     </div>
                 </header>
 
                 <main className="flex-1 p-4 sm:p-6">
                     <div className="mx-auto max-w-6xl">
-                        <Outlet />
+                        {isBootstrapping && !hasBootstrapped ? (
+                            <LoadingScreen
+                                fullScreen={false}
+                                title="Syncing Mauli Mess Records"
+                                subtitle="Loading live subscriptions, meal sheets, and payments from the server…"
+                            />
+                        ) : (
+                            <Outlet />
+                        )}
                     </div>
                 </main>
             </div>

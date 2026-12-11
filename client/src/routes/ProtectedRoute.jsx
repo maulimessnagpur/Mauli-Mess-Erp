@@ -1,11 +1,17 @@
 import { Navigate } from 'react-router-dom'
 import useAuth from '../hooks/useAuth'
+import LoadingScreen from '../components/LoadingScreen'
 
 export default function ProtectedRoute({ children, fallback = '/login' }) {
   const { isLoggedIn, loading } = useAuth()
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" /></div>
+    return (
+      <LoadingScreen
+        title="Verifying Your Account"
+        subtitle="Connecting securely to Mauli Mess Nagpur…"
+      />
+    )
   }
 
   if (!isLoggedIn) {

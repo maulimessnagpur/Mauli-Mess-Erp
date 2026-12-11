@@ -21,6 +21,8 @@ export const PERMISSIONS = {
     'staff.manage': ['super_admin', 'admin'],
     'settings.manage': ['super_admin'],
     'upi.manage': ['super_admin'],
+    'qr.manage': ['super_admin'],
+    'bank.manage': ['super_admin'],
     'price.manage': ['super_admin', 'admin'],
     'customer.manage': ['super_admin', 'admin', 'manager'],
     'customer.delete': ['super_admin'],

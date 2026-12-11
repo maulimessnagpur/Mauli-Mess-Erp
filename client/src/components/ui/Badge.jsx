@@ -16,6 +16,7 @@ const statusColors = {
   paused: 'yellow',
   cancelled: 'gray',
   pending_payment: 'yellow',
+  payment_under_verification: 'blue',
   // payments
   pending: 'yellow',
   verified: 'green',

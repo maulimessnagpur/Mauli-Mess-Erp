@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
 import Input from '../../components/ui/Input'
 import Modal from '../../components/ui/Modal'
 import Select from '../../components/ui/Select'
@@ -44,7 +45,7 @@ export default function AdminPayments() {
             UPI Verification &amp; Payments
           </h1>
           <p className="text-sm text-stone-500">
-            Verify submitted UTRs against Mauli Mess bank statements ({settings.upiId}) or log offline cash receipts.
+            Verify submitted UTRs against Mauli Mess bank statements{settings.upiId ? ` (${settings.upiId})` : ''} or log offline cash receipts.
           </p>
         </div>
 
@@ -69,6 +70,28 @@ export default function AdminPayments() {
         ))}
       </div>
 
+      {filtered.length === 0 ? (
+        <EmptyState
+          title={filter === 'all' ? 'No payment records yet' : `No ${filter} payments`}
+          description={
+            filter === 'all'
+              ? 'Customer UPI submissions and recorded cash or offline receipts will appear here.'
+              : `There are currently no payments marked as ${filter}.`
+          }
+          action={
+            filter === 'all' ? (
+              <Button size="sm" onClick={() => setOfflineOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Record Cash / Offline
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
+                View All Payments
+              </Button>
+            )
+          }
+        />
+      ) : (
       <div className="space-y-3">
         {filtered.map((p) => (
           <div
@@ -132,6 +155,7 @@ export default function AdminPayments() {
           </div>
         ))}
       </div>
+      )}
 
       {/* Offline Payment Modal */}
       <Modal

@@ -1,85 +1,100 @@
-import jwt from 'jsonwebtoken'
-import jwksRsa from 'jwks-rsa'
+import { getAuth, clerkClient } from '@clerk/express'
 import User from '../models/User.js'
+import Customer from '../models/Customer.js'
 
-let jwksClient = null
-
-function getJwksClient() {
-  const issuer = process.env.CLERK_JWT_ISSUER
-  if (!issuer || issuer.includes('your-app.clerk.accounts.dev')) return null
-  if (!jwksClient) {
-    jwksClient = jwksRsa({
-      jwksUri: `${issuer.replace(/\/$/, '')}/.well-known/jwks.json`,
-      cache: true,
-      rateLimit: true,
-    })
-  }
-  return jwksClient
-}
-
-async function verifyClerkToken(token) {
-  const client = getJwksClient()
-  if (!client) return null
-  const decodedHeader = jwt.decode(token, { complete: true })
-  if (!decodedHeader?.header?.kid) return null
-
-  const key = await client.getSigningKey(decodedHeader.header.kid)
-  const publicKey = key.getPublicKey()
-  return jwt.verify(token, publicKey, {
-    issuer: process.env.CLERK_JWT_ISSUER,
-    algorithms: ['RS256'],
-  })
-}
+const VALID_ROLES = ['super_admin', 'admin', 'manager', 'delivery', 'customer']
 
 export const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next)
 
 export const authenticate = asyncHandler(async (req, res, next) => {
-  const header = req.headers.authorization || ''
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null
+  const { userId: clerkId, sessionClaims } = getAuth(req)
 
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Authentication token required' })
+  if (!clerkId) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required. Please sign in with Clerk.',
+    })
   }
 
-  let user = null
+  let user = await User.findOne({ clerkId })
 
-  // 1) Try Clerk RS256 JWKS verification if configured
-  try {
-    const clerkPayload = await verifyClerkToken(token)
-    if (clerkPayload?.sub) {
-      user = await User.findOne({ clerkId: clerkPayload.sub })
-      if (!user) {
-        user = await User.create({
-          clerkId: clerkPayload.sub,
-          name: clerkPayload.name || 'Mauli Member',
-          email: clerkPayload.email || '',
-          mobile: clerkPayload.phone_number || `clerk-${clerkPayload.sub.slice(-8)}`,
-          role: clerkPayload.role || clerkPayload.public_metadata?.role || 'customer',
-        })
-      }
-    }
-  } catch {
-    // Fall through to local JWT verification if Clerk verification does not apply
-  }
-
-  // 2) Local JWT fallback
   if (!user) {
-    try {
-      const payload = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'dev_super_secret_key_xyz123'
-      )
-      user = await User.findById(payload.id)
-    } catch {
-      return res.status(401).json({ success: false, message: 'Invalid or expired token' })
+    const clerkUser = await clerkClient.users.getUser(clerkId)
+    const primaryEmail =
+      clerkUser.emailAddresses?.find((e) => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ||
+      clerkUser.emailAddresses?.[0]?.emailAddress ||
+      ''
+    const cleanEmail = primaryEmail.trim().toLowerCase() || undefined
+
+    const rawPhone =
+      clerkUser.phoneNumbers?.find((p) => p.id === clerkUser.primaryPhoneNumberId)?.phoneNumber ||
+      clerkUser.phoneNumbers?.[0]?.phoneNumber ||
+      ''
+    const cleanMobile = rawPhone ? rawPhone.replace(/^\+91/, '').trim() || undefined : undefined
+
+    const fullName =
+      [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ').trim() ||
+      clerkUser.username ||
+      (cleanEmail ? cleanEmail.split('@')[0] : 'Mauli Member')
+
+    const metaRole =
+      clerkUser.publicMetadata?.role ||
+      sessionClaims?.metadata?.role
+    const role = VALID_ROLES.includes(metaRole) ? metaRole : 'customer'
+
+    // If an existing user was pre-seeded by mobile/email without clerkId, link them; otherwise create fresh
+    const existingByContact =
+      (cleanMobile && (await User.findOne({ mobile: cleanMobile }))) ||
+      (cleanEmail && (await User.findOne({ email: cleanEmail }))) ||
+      null
+
+    if (existingByContact) {
+      existingByContact.clerkId = clerkId
+      existingByContact.name = fullName || existingByContact.name
+      if (cleanEmail) existingByContact.email = cleanEmail
+      if (cleanMobile) existingByContact.mobile = cleanMobile
+      if (clerkUser.imageUrl) existingByContact.avatar = clerkUser.imageUrl
+      existingByContact.lastLogin = new Date()
+      user = await existingByContact.save()
+    } else {
+      user = await User.create({
+        clerkId,
+        name: fullName,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        ...(cleanMobile ? { mobile: cleanMobile } : {}),
+        avatar: clerkUser.imageUrl || null,
+        role,
+        lastLogin: new Date(),
+      })
     }
+
+    if (user.role === 'customer') {
+      await Customer.findOneAndUpdate(
+        { userId: user._id },
+        {
+          $setOnInsert: {
+            userId: user._id,
+            area: 'Dharampeth',
+            address: 'Dharampeth, Nagpur',
+          },
+        },
+        { upsert: true, new: true }
+      )
+    }
+  } else {
+    user.lastLogin = new Date()
+    await user.save()
   }
 
-  if (!user || user.status !== 'active') {
-    return res.status(401).json({ success: false, message: 'Account inactive or not found' })
+  if (user.status !== 'active') {
+    return res.status(403).json({
+      success: false,
+      message: 'Account is inactive or suspended. Contact administrator.',
+    })
   }
 
+  req.auth = { clerkId, sessionClaims }
   req.user = user
   next()
 })

@@ -1,45 +1,43 @@
+import { SignInButton, SignOutButton } from '@clerk/react'
 import Button from '../components/ui/Button'
 import useAuth from '../hooks/useAuth'
 import { PERMISSIONS } from '../config/roles'
 
-const accounts = [
-  { label: 'Super Admin', mobile: '9000000001' },
-  { label: 'Admin', mobile: '9000000002' },
-  { label: 'Manager', mobile: '9000000003' },
-  { label: 'Delivery', mobile: '9000000004' },
-  { label: 'Customer', mobile: '9000000005' },
-]
-
 export default function AuthDebug() {
-  const { user, loading, isClerkEnabled, login, logout, can } = useAuth()
+  const { user, loading, can } = useAuth()
 
-  if (loading) return <p className="p-8 text-sm text-stone-600">Checking auth state…</p>
+  if (loading) return <p className="p-8 text-sm text-stone-600">Checking Clerk auth state...</p>
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-8">
       <div>
-        <h1 className="text-2xl font-bold text-stone-900">Auth &amp; Permission Inspector</h1>
+        <h1 className="text-2xl font-bold text-stone-900">Clerk Auth &amp; Permission Inspector</h1>
         <p className="mt-1 text-xs text-stone-500">
-          Mode: {isClerkEnabled ? 'Live Clerk Auth' : 'Local ERP Fallback (Clerk key not set)'}
+          Powered by Clerk (<code className="font-mono">publicMetadata.role</code>)
         </p>
       </div>
 
-      <p className="rounded-lg border border-stone-200 bg-white p-3 text-sm text-stone-800">
-        {user ? `Logged in as ${user.name} (${user.role})` : 'Not logged in'}
-      </p>
-
-      {!isClerkEnabled && (
-        <div className="flex flex-wrap gap-2">
-          {accounts.map((a) => (
-            <Button key={a.mobile} size="sm" variant="secondary" onClick={() => login(a.mobile, 'Test@123')}>
-              Log in as {a.label}
-            </Button>
-          ))}
-          <Button size="sm" variant="danger" onClick={logout}>
-            Log out
-          </Button>
+      <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-800">
+        <div>
+          {user ? (
+            <>
+              Logged in as <strong>{user.name}</strong> (<code className="font-mono text-xs">{user.role}</code>)
+              <div className="mt-0.5 text-xs text-stone-500">Clerk ID: {user.clerkId}</div>
+            </>
+          ) : (
+            'Not logged in'
+          )}
         </div>
-      )}
+        {user ? (
+          <SignOutButton>
+            <Button size="sm" variant="danger">Sign out</Button>
+          </SignOutButton>
+        ) : (
+          <SignInButton mode="modal">
+            <Button size="sm">Sign in with Clerk</Button>
+          </SignInButton>
+        )}
+      </div>
 
       <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white text-sm">
         {Object.keys(PERMISSIONS).map((p) => (

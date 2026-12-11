@@ -1,55 +1,77 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Table from '../../components/ui/Table'
 import UpiQrCard from '../../components/UpiQrCard'
+import { erpApi } from '../../api/erp.api'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 
 export default function CustomerPay() {
   const { user } = useAuth()
-  const { payments, settings, getCustomerForUser, submitPaymentProof } = useErp()
+  const [searchParams] = useSearchParams()
+  const preselectedPlanId = searchParams.get('plan')
+  const { plans, payments, settings, getCustomerForUser, submitPaymentProof } = useErp()
   const { success, error } = useToast()
 
   const customer = getCustomerForUser(user)
+  const selectedPlan = plans.find((p) => p.id === (preselectedPlanId || customer?.planId)) || null
   const pendingDue = Math.max(0, (customer?.monthlyCharges || 0) - (customer?.paidAmount || 0))
+  const defaultAmount = pendingDue > 0 ? pendingDue : selectedPlan?.price || 0
   const myPayments = payments.filter((p) => p.customerId === customer?.id)
 
-  const [amount, setAmount] = useState(pendingDue || 1000)
+  const [amount, setAmount] = useState(defaultAmount)
   const [utr, setUtr] = useState('')
   const [note, setNote] = useState('')
-  const [screenshot, setScreenshot] = useState(null)
+  const [screenshotUrl, setScreenshotUrl] = useState(null)
+  const [uploadingProof, setUploadingProof] = useState(false)
+
+  useEffect(() => {
+    setAmount(defaultAmount)
+  }, [defaultAmount])
 
   if (!customer) return null
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
-      error('Please upload a JPG or PNG screenshot.')
+    if (!['image/jpeg', 'image/png', 'image/jpg', 'image/webp'].includes(file.type)) {
+      error('Please upload a JPG, PNG, or WEBP screenshot.')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => setScreenshot(reader.result)
-    reader.readAsDataURL(file)
+    setUploadingProof(true)
+    try {
+      const { proofUrl } = await erpApi.uploadPaymentProof(file)
+      setScreenshotUrl(proofUrl)
+      success('Payment screenshot uploaded!')
+    } catch (err) {
+      error(err?.userMessage || err?.message || 'Failed to upload screenshot.')
+    } finally {
+      setUploadingProof(false)
+    }
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    if (!customer.planId && !selectedPlan) {
+      error('Please select a membership plan first before submitting payment.')
+      return
+    }
     try {
       submitPaymentProof({
         customerId: customer.id,
         amount,
         utr,
-        screenshot,
+        screenshot: screenshotUrl,
         note,
       })
       success('UTR submitted! Payment remains Pending until verified by Admin.')
       setUtr('')
       setNote('')
-      setScreenshot(null)
+      setScreenshotUrl(null)
     } catch (err) {
       error(err.message)
     }
@@ -64,18 +86,32 @@ export default function CustomerPay() {
         </p>
       </div>
 
+      {!customer.planId && !selectedPlan && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <div>
+            <p className="font-semibold">No tiffin plan selected yet</p>
+            <p className="text-xs text-amber-800">
+              Select a Lunch or Dinner membership plan first so your exact subscription amount appears here.
+            </p>
+          </div>
+          <Link to="/account/membership">
+            <Button size="sm">Choose a Plan</Button>
+          </Link>
+        </div>
+      )}
+
       {/* Balance Summary */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-stone-200 bg-white p-4">
           <span className="text-xs text-stone-500">Total Billed (Plan + Extras)</span>
           <p className="mt-1 text-xl font-bold tabular-nums text-stone-900">
-            ₹{customer.monthlyCharges.toLocaleString('en-IN')}
+            ₹{(customer.monthlyCharges || 0).toLocaleString('en-IN')}
           </p>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4">
           <span className="text-xs text-stone-500">Verified Paid</span>
           <p className="mt-1 text-xl font-bold tabular-nums text-brand-700">
-            ₹{customer.paidAmount.toLocaleString('en-IN')}
+            ₹{(customer.paidAmount || 0).toLocaleString('en-IN')}
           </p>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4">
@@ -93,6 +129,7 @@ export default function CustomerPay() {
             merchantName={settings.upiMerchantName}
             amount={amount}
             qrImageUrl={settings.upiQrImageUrl}
+            bankDetails={settings}
           />
         </div>
 
@@ -129,13 +166,17 @@ export default function CustomerPay() {
             </label>
             <input
               type="file"
-              accept="image/png,image/jpeg,image/jpg"
+              accept="image/png,image/jpeg,image/jpg,image/webp"
+              disabled={uploadingProof}
               onChange={handleFileChange}
-              className="block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-xs text-stone-600 file:mr-3 file:rounded file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700"
+              className="block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-xs text-stone-600 file:mr-3 file:rounded file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700 disabled:opacity-50"
             />
-            {screenshot && (
+            {uploadingProof && (
+              <p className="mt-1.5 text-xs font-medium text-brand-700">Uploading screenshot...</p>
+            )}
+            {screenshotUrl && !uploadingProof && (
               <img
-                src={screenshot}
+                src={screenshotUrl}
                 alt="Payment proof preview"
                 className="mt-2 h-28 rounded-lg border border-stone-200 object-contain"
               />
@@ -149,8 +190,12 @@ export default function CustomerPay() {
             onChange={(e) => setNote(e.target.value)}
           />
 
-          <Button type="submit" className="w-full">
-            Submit Proof for Verification
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={uploadingProof || (!customer.planId && !selectedPlan)}
+          >
+            {uploadingProof ? 'Uploading Screenshot...' : 'Submit Proof for Verification'}
           </Button>
         </form>
       </div>

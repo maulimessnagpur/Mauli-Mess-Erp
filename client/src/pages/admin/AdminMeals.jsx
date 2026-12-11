@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
 import Input from '../../components/ui/Input'
 import Table from '../../components/ui/Table'
 import useErp from '../../hooks/useErp'
@@ -105,6 +106,12 @@ export default function AdminMeals() {
         <h2 className="mb-4 text-base font-bold text-stone-900">
           Customer Skip, Pause &amp; Extra Requests
         </h2>
+        {requests.length === 0 ? (
+          <EmptyState
+            title="No skip, pause, or extra meal requests"
+            description="Customer meal adjustments and extra tiffin requests will appear here for approval."
+          />
+        ) : (
         <div className="space-y-3">
           {requests.map((req) => (
             <div
@@ -160,6 +167,7 @@ export default function AdminMeals() {
             </div>
           ))}
         </div>
+        )}
       </div>
     </div>
   )

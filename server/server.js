@@ -3,12 +3,14 @@ import cors from 'cors'
 import helmet from 'helmet'
 import dotenv from 'dotenv'
 import morgan from 'morgan'
+import { clerkMiddleware } from '@clerk/express'
 import { createLogger, transports, format } from 'winston'
 import connectDB from './config/database.js'
 import { rateLimit } from 'express-rate-limit'
 import { limiter as authLimiter } from './middleware/rateLimit.js'
 
 // Import routes
+import webhookRoutes from './routes/webhooks.js'
 import authRoutes from './routes/auth.js'
 import customerRoutes from './routes/customers.js'
 import userRoutes from './routes/users.js'
@@ -23,6 +25,7 @@ import feedbackRoutes from './routes/feedback.js'
 import complaintRoutes from './routes/complaints.js'
 import notificationRoutes from './routes/notifications.js'
 import settingRoutes from './routes/settings.js'
+import erpSyncRoutes from './routes/erpSync.js'
 
 import { errorMiddleware } from './middleware/error.js'
 import { startScheduledJobs } from './services/cronService.js'
@@ -63,21 +66,27 @@ const PORT = process.env.PORT || 5000
 
 // Security middleware
 app.use(helmet({
-  contentSecurityPolicy: false // Disabled for local development
+  contentSecurityPolicy: false
 }))
 
 // CORS configuration
 app.use(cors({
   origin: process.env.NODE_ENV === 'production'
-    ? ['https://yourdomain.com', 'https://www.yourdomain.com']
+    ? [process.env.CLIENT_URL, 'https://yourdomain.com', 'https://www.yourdomain.com'].filter(Boolean)
     : ['http://localhost:5173', 'http://localhost:5174'],
   credentials: true
 }))
+
+// Clerk Webhooks must receive raw body before express.json()
+app.use('/api/v1/webhooks', webhookRoutes)
 
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true, limit: '10mb' }))
 app.use('/uploads', express.static('uploads'))
+
+// Clerk Express session & auth middleware
+app.use(clerkMiddleware())
 
 // Request logging (only in development)
 if (process.env.NODE_ENV !== 'production') {
@@ -99,6 +108,7 @@ app.use('/api/v1', generalLimiter)
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
+    auth: 'clerk',
     version: '1.0.0',
     environment: process.env.NODE_ENV
   })
@@ -119,16 +129,17 @@ app.use('/api/v1/feedback', feedbackRoutes)
 app.use('/api/v1/complaints', complaintRoutes)
 app.use('/api/v1/notifications', notificationRoutes)
 app.use('/api/v1/settings', settingRoutes)
+app.use('/api/v1/erp', erpSyncRoutes)
 
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({
-    message: 'Mauli Mess ERP API',
+    message: 'Mauli Mess ERP API (Clerk Auth)',
     version: '1.0.0',
     endpoints: {
       health: '/health',
       auth: '/api/v1/auth',
-      docs: '/docs' // Swagger would be added here
+      webhooks: '/api/v1/webhooks/clerk'
     }
   })
 })
@@ -163,8 +174,8 @@ process.on('SIGINT', () => {
 
 // Start server
 const server = app.listen(PORT, () => {
-  logger.info(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`)
-  logger.info(`📞 API available at http://localhost:${PORT}`)
+  logger.info(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`)
+  logger.info(`API available at http://localhost:${PORT}`)
 })
 
 export default server

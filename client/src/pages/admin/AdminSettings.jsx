@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
-import UpiQrCard from '../../components/UpiQrCard'
+import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 
 export default function AdminSettings() {
-  const { settings, staff, updateSettings, addStaffMember, toggleStaffStatus, resetDemoData } = useErp()
+  const { user } = useAuth()
+  const { settings, staff, updateSettings, addStaffMember, toggleStaffStatus } = useErp()
   const { success, error } = useToast()
+
+  const isOwner = user?.role === 'super_admin'
 
   const [form, setForm] = useState(settings)
   const [staffForm, setStaffForm] = useState({
@@ -19,30 +23,29 @@ export default function AdminSettings() {
     area: 'Dharampeth, Sitabuldi',
   })
 
-  const handleSaveSettings = (e) => {
-    e.preventDefault()
-    updateSettings({
-      ...form,
-      extraTiffinPrice: Number(form.extraTiffinPrice),
-      extraTiffinCutoffMinutes: Number(form.extraTiffinCutoffMinutes),
-    })
-    success('Mess policies & UPI QR settings updated!')
-  }
+  useEffect(() => {
+    setForm(settings)
+  }, [settings])
 
-  const handleQrUpload = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
-      error('Upload a PNG or JPG image for the UPI QR code.')
-      return
+  const handleSavePolicies = (e) => {
+    e.preventDefault()
+    try {
+      updateSettings(
+        {
+          extraTiffinPrice: Number(form.extraTiffinPrice),
+          extraTiffinCutoffMinutes: Number(form.extraTiffinCutoffMinutes),
+          skipDayPolicy: form.skipDayPolicy,
+          pauseApprovalRequired: Boolean(form.pauseApprovalRequired),
+          screenshotRequired: Boolean(form.screenshotRequired),
+          supportPhone: (form.supportPhone || '').trim(),
+          whatsappNumber: (form.whatsappNumber || '').trim(),
+        },
+        user?.role
+      )
+      success('Mess meal & operational policies updated!')
+    } catch (err) {
+      error(err.message)
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setForm((prev) => ({ ...prev, upiQrImageUrl: reader.result }))
-      updateSettings({ upiQrImageUrl: reader.result })
-      success('Uploaded official Mauli Mess UPI QR image!')
-    }
-    reader.readAsDataURL(file)
   }
 
   const handleAddStaff = (e) => {
@@ -57,63 +60,36 @@ export default function AdminSettings() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-stone-900">
-            Mess Settings, UPI QR &amp; Staff
+            Mess Policies &amp; Staff
           </h1>
           <p className="text-sm text-stone-500">
-            Configure skip-day policies, extra tiffin rates, official UPI QR, and Nagpur staff accounts.
+            Configure skip-day policies, extra tiffin rates, and Nagpur staff accounts.
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            resetDemoData()
-            success('Demo Nagpur ERP dataset restored to defaults.')
-          }}
-        >
-          Reset Demo Data
-        </Button>
       </div>
 
-      <form onSubmit={handleSaveSettings} className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-7">
-          <h2 className="text-base font-bold text-stone-900">Meal &amp; Billing Policies</h2>
+      {/* Meal & Operational Policies */}
+      <form onSubmit={handleSavePolicies} className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+        <h2 className="text-base font-bold text-stone-900">Meal &amp; Operational Policies</h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Official UPI ID"
-              value={form.upiId}
-              onChange={(e) => setForm({ ...form, upiId: e.target.value })}
-              required
-            />
-            <Input
-              label="UPI Merchant Name"
-              value={form.upiMerchantName}
-              onChange={(e) => setForm({ ...form, upiMerchantName: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Extra Tiffin Charge (₹)"
-              type="number"
-              min={1}
-              value={form.extraTiffinPrice}
-              onChange={(e) => setForm({ ...form, extraTiffinPrice: e.target.value })}
-              required
-            />
-            <Input
-              label="Request Cutoff (Minutes Before)"
-              type="number"
-              min={30}
-              value={form.extraTiffinCutoffMinutes}
-              onChange={(e) => setForm({ ...form, extraTiffinCutoffMinutes: e.target.value })}
-              required
-            />
-          </div>
-
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Input
+            label="Extra Tiffin Charge (₹)"
+            type="number"
+            min={1}
+            value={form.extraTiffinPrice}
+            onChange={(e) => setForm({ ...form, extraTiffinPrice: e.target.value })}
+            required
+          />
+          <Input
+            label="Request Cutoff (Minutes Before)"
+            type="number"
+            min={30}
+            value={form.extraTiffinCutoffMinutes}
+            onChange={(e) => setForm({ ...form, extraTiffinCutoffMinutes: e.target.value })}
+            required
+          />
           <Select
             label="Skipped-Day Policy"
             value={form.skipDayPolicy}
@@ -124,63 +100,45 @@ export default function AdminSettings() {
               { value: 'no_change', label: 'No Price or Date Adjustment' },
             ]}
           />
-
-          <div className="flex flex-col gap-2 pt-1 text-sm text-stone-700">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={form.pauseApprovalRequired}
-                onChange={(e) => setForm({ ...form, pauseApprovalRequired: e.target.checked })}
-              />
-              Require admin approval for multi-day pause requests
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={form.screenshotRequired}
-                onChange={(e) => setForm({ ...form, screenshotRequired: e.target.checked })}
-              />
-              Require payment screenshot upload along with UTR
-            </label>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-stone-700">
-              Upload / Replace Official UPI QR Image (Optional)
-            </label>
-            <div className="flex flex-wrap items-center gap-3">
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/jpg"
-                onChange={handleQrUpload}
-                className="text-xs text-stone-600 file:mr-3 file:rounded file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700"
-              />
-              {form.upiQrImageUrl && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="danger"
-                  onClick={() => {
-                    setForm((prev) => ({ ...prev, upiQrImageUrl: null }))
-                    updateSettings({ upiQrImageUrl: null })
-                  }}
-                >
-                  Remove QR Image
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <Button type="submit">Save Settings</Button>
         </div>
 
-        <div className="lg:col-span-5">
-          <UpiQrCard
-            upiId={form.upiId}
-            merchantName={form.upiMerchantName}
-            qrImageUrl={form.upiQrImageUrl}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label="Support Phone Number"
+            type="tel"
+            placeholder="e.g. +91 98230 12345"
+            value={form.supportPhone || ''}
+            onChange={(e) => setForm({ ...form, supportPhone: e.target.value })}
+          />
+          <Input
+            label="WhatsApp Number (with country code)"
+            type="tel"
+            placeholder="e.g. 919823012345"
+            value={form.whatsappNumber || ''}
+            onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
           />
         </div>
+
+        <div className="flex flex-col gap-2 pt-1 text-sm text-stone-700">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.pauseApprovalRequired}
+              onChange={(e) => setForm({ ...form, pauseApprovalRequired: e.target.checked })}
+            />
+            Require admin approval for multi-day pause requests
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.screenshotRequired}
+              onChange={(e) => setForm({ ...form, screenshotRequired: e.target.checked })}
+            />
+            Require payment screenshot upload along with UTR
+          </label>
+        </div>
+
+        <Button type="submit">Save Meal Policies</Button>
       </form>
 
       {/* Staff Management */}
@@ -207,7 +165,7 @@ export default function AdminSettings() {
             options={[
               { value: 'delivery', label: 'Delivery Rider' },
               { value: 'manager', label: 'Manager' },
-              { value: 'admin', label: 'Admin' },
+              ...(isOwner ? [{ value: 'admin', label: 'Admin' }] : []),
             ]}
           />
           <Input
@@ -221,6 +179,12 @@ export default function AdminSettings() {
 
         <div className="rounded-xl border border-stone-200 bg-white p-5 lg:col-span-8">
           <h2 className="mb-3 text-base font-bold text-stone-900">Mauli Mess Staff Directory</h2>
+          {staff.length === 0 ? (
+            <EmptyState
+              title="No staff or delivery riders added yet"
+              description="Use the form on the left to add delivery riders, managers, or admin staff."
+            />
+          ) : (
           <div className="divide-y divide-stone-100">
             {staff.map((member) => (
               <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
@@ -241,6 +205,7 @@ export default function AdminSettings() {
               </div>
             ))}
           </div>
+          )}
         </div>
       </div>
     </div>

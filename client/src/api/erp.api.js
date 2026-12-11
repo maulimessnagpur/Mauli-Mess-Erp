@@ -36,9 +36,19 @@ export const erpApi = {
 
   getPayments: (params) => api.get('/payments', { params }).then((r) => r.data.data),
   getMyPayments: () => api.get('/payments/mine').then((r) => r.data.data),
+  uploadPaymentProof: (file) => {
+    const fd = new FormData()
+    fd.append('screenshot', file)
+    return api.post('/payments/upload-proof', fd).then((r) => r.data.data)
+  },
   submitPaymentProof: (formData) => api.post('/payments', formData).then((r) => r.data.data),
   verifyPayment: (id, payload) => api.patch(`/payments/${id}/verify`, payload).then((r) => r.data.data),
   recordOfflinePayment: (payload) => api.post('/payments/offline', payload).then((r) => r.data.data),
+  notifyPaymentSubmitted: (payload) => api.post('/payments/notify-submitted', payload).then((r) => r.data),
+  notifyPaymentConfirmed: (payload) => api.post('/payments/notify-confirmed', payload).then((r) => r.data),
+  syncPaymentRecord: (payload) => api.post('/payments/sync', payload).then((r) => r.data.data),
+  bootstrapErp: () => api.get('/erp/bootstrap').then((r) => r.data.data),
+  dispatchErpAction: (action, payload) => api.post('/erp/action', { action, payload }).then((r) => r.data),
 
   getFeedback: () => api.get('/feedback').then((r) => r.data.data),
   submitFeedback: (payload) => api.post('/feedback', payload).then((r) => r.data.data),

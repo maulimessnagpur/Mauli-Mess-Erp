@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ErpContext } from './erpContext'
+import { erpApi } from '../api/erp.api'
+import useAuth from '../hooks/useAuth'
+import useToast from '../hooks/useToast'
 
-const STORAGE_KEY = 'mauli_mess_nagpur_erp_v1'
+const STORAGE_KEY = 'mauli_mess_nagpur_erp_v2'
 
 function toIsoDate(offsetDays = 0) {
   const d = new Date()
@@ -86,9 +89,15 @@ const INITIAL_PLANS = [
 
 const INITIAL_SETTINGS = {
   messName: 'Mauli Mess, Nagpur',
-  upiId: 'maulimess.nagpur@oksbi',
+  upiId: '',
   upiMerchantName: 'Mauli Mess Nagpur',
   upiQrLabel: 'Official Mauli Mess UPI QR',
+  upiQrImageUrl: null,
+  bankAccountHolder: 'Mauli Mess Nagpur',
+  bankName: '',
+  bankAccountNumber: '',
+  bankIfsc: '',
+  bankBranch: 'Dharampeth, Nagpur',
   extraTiffinPrice: 75,
   skipDayPolicy: 'extend_end_date', // extend_end_date | create_credit | no_change
   pauseApprovalRequired: true,
@@ -96,482 +105,57 @@ const INITIAL_SETTINGS = {
   screenshotRequired: false,
   lunchWindow: '12:30 PM – 2:30 PM',
   dinnerWindow: '8:00 PM – 10:00 PM',
-  supportPhone: '+91 90000 00001',
-  whatsappNumber: '919000000001',
+  supportPhone: '',
+  whatsappNumber: '',
 }
 
 function buildInitialData() {
-  const today = toIsoDate(0)
-  const yesterday = toIsoDate(-1)
-  const tomorrow = toIsoDate(1)
-
-  const customers = [
-    {
-      id: 'cust-1',
-      userId: '5',
-      name: 'Aarav Deshmukh',
-      mobile: '9000000005',
-      email: 'aarav@nagpurmail.in',
-      area: 'Dharampeth',
-      address: 'Flat 204, Shraddha Residency, Khare Town, Dharampeth, Nagpur 440010',
-      deliveryInstructions: 'Call on arrival; leave with watchman if unavailable.',
-      lat: 21.1422,
-      lng: 79.0626,
-      spiceLevel: 'medium',
-      dietaryNotes: 'No brinjal; extra phulka when available',
-      status: 'active',
-      planId: 'plan-ld-daily',
-      lunchQty: 1,
-      dinnerQty: 1,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-12),
-      endDate: toIsoDate(18),
-      creditAmount: 0,
-      monthlyCharges: 3600,
-      paidAmount: 2600,
-      joinedAt: toIsoDate(-45),
-    },
-    {
-      id: 'cust-2',
-      userId: '102',
-      name: 'Pranjal Kulkarni',
-      mobile: '9823011202',
-      email: 'pranjal.k@nagpurmail.in',
-      area: 'Ramdaspeth',
-      address: '14, Canal Road, Near Lokmat Square, Ramdaspeth, Nagpur 440010',
-      deliveryInstructions: 'Deliver at reception desk (Ground Floor)',
-      lat: 21.1355,
-      lng: 79.0715,
-      spiceLevel: 'light',
-      dietaryNotes: 'Less oil',
-      status: 'active',
-      planId: 'plan-ld-monsat',
-      lunchQty: 1,
-      dinnerQty: 1,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-20),
-      endDate: toIsoDate(10),
-      creditAmount: 0,
-      monthlyCharges: 3100,
-      paidAmount: 3100,
-      joinedAt: toIsoDate(-75),
-    },
-    {
-      id: 'cust-3',
-      userId: '103',
-      name: 'Rohan Meshram',
-      mobile: '9765022303',
-      email: 'rohan.m@nagpurmail.in',
-      area: 'Manish Nagar',
-      address: 'Plot 42, Somalwada Road, Manish Nagar, Nagpur 440015',
-      deliveryInstructions: 'Ring bell twice, 2nd floor',
-      lat: 21.0894,
-      lng: 79.0706,
-      spiceLevel: 'full',
-      dietaryNotes: 'Prefers spicy Saoji gravy',
-      status: 'active',
-      planId: 'plan-ld-daily',
-      lunchQty: 1,
-      dinnerQty: 1,
-      membershipStatus: 'paused',
-      startDate: toIsoDate(-15),
-      endDate: toIsoDate(15),
-      creditAmount: 150,
-      monthlyCharges: 3600,
-      paidAmount: 3600,
-      joinedAt: toIsoDate(-90),
-    },
-    {
-      id: 'cust-4',
-      userId: '104',
-      name: 'Neha Bawankule',
-      mobile: '9890033404',
-      email: 'neha.b@nagpurmail.in',
-      area: 'Pratap Nagar',
-      address: '301, Sai Enclave, Ring Road, Pratap Nagar, Nagpur 440022',
-      deliveryInstructions: 'Gate code 4410',
-      lat: 21.1157,
-      lng: 79.0537,
-      spiceLevel: 'medium',
-      dietaryNotes: 'Standard homestyle',
-      status: 'active',
-      planId: 'plan-l-daily',
-      lunchQty: 1,
-      dinnerQty: 0,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-27),
-      endDate: toIsoDate(3),
-      creditAmount: 0,
-      monthlyCharges: 1950,
-      paidAmount: 1950,
-      joinedAt: toIsoDate(-60),
-    },
-    {
-      id: 'cust-5',
-      userId: '105',
-      name: 'Siddharth Wagh',
-      mobile: '9922044505',
-      email: 'siddharth.w@nagpurmail.in',
-      area: 'Sitabuldi',
-      address: '2nd Floor, Tekdi Road Office Complex, Sitabuldi, Nagpur 440012',
-      deliveryInstructions: 'Hand over at 2nd floor pantry',
-      lat: 21.1445,
-      lng: 79.0819,
-      spiceLevel: 'medium',
-      dietaryNotes: 'No raw onion',
-      status: 'active',
-      planId: 'plan-l-monsat',
-      lunchQty: 2,
-      dinnerQty: 0,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-10),
-      endDate: toIsoDate(20),
-      creditAmount: 0,
-      monthlyCharges: 3300,
-      paidAmount: 2000,
-      joinedAt: toIsoDate(-40),
-    },
-    {
-      id: 'cust-6',
-      userId: '106',
-      name: 'Vaishnavi Gadkari',
-      mobile: '9850055606',
-      email: 'vaishnavi.g@nagpurmail.in',
-      area: 'Bajaj Nagar',
-      address: 'B-12, VNIT Gate Lane, Bajaj Nagar, Nagpur 440010',
-      deliveryInstructions: 'Deliver to Girls Hostel Gate 2',
-      lat: 21.1292,
-      lng: 79.0558,
-      spiceLevel: 'light',
-      dietaryNotes: 'Pure veg',
-      status: 'active',
-      planId: 'plan-d-daily',
-      lunchQty: 0,
-      dinnerQty: 1,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-26),
-      endDate: toIsoDate(4),
-      creditAmount: 0,
-      monthlyCharges: 1950,
-      paidAmount: 1950,
-      joinedAt: toIsoDate(-35),
-    },
-    {
-      id: 'cust-7',
-      userId: '107',
-      name: 'Kunal Patwardhan',
-      mobile: '9822066707',
-      email: 'kunal.p@nagpurmail.in',
-      area: 'Civil Lines',
-      address: 'Plot 8, Seminary Road, Civil Lines, Nagpur 440001',
-      deliveryInstructions: 'Security gate drop-off',
-      lat: 21.1538,
-      lng: 79.0717,
-      spiceLevel: 'medium',
-      dietaryNotes: 'None',
-      status: 'active',
-      planId: 'plan-ld-daily',
-      lunchQty: 1,
-      dinnerQty: 1,
-      membershipStatus: 'expired',
-      startDate: toIsoDate(-35),
-      endDate: toIsoDate(-5),
-      creditAmount: 0,
-      monthlyCharges: 3600,
-      paidAmount: 3600,
-      joinedAt: toIsoDate(-120),
-    },
-    {
-      id: 'cust-8',
-      userId: '108',
-      name: 'Mayur Chavan',
-      mobile: '9764077808',
-      email: 'mayur.c@nagpurmail.in',
-      area: 'Laxmi Nagar',
-      address: '19, West High Court Road, Laxmi Nagar, Nagpur 440022',
-      deliveryInstructions: 'Ground floor verandah',
-      lat: 21.1235,
-      lng: 79.0628,
-      spiceLevel: 'full',
-      dietaryNotes: 'Extra dal preferred',
-      status: 'active',
-      planId: 'plan-ld-daily',
-      lunchQty: 1,
-      dinnerQty: 1,
-      membershipStatus: 'active',
-      startDate: toIsoDate(-8),
-      endDate: toIsoDate(22),
-      creditAmount: 0,
-      monthlyCharges: 3600,
-      paidAmount: 3600,
-      joinedAt: toIsoDate(-18),
-    },
-  ]
-
-  const requests = [
-    {
-      id: 'req-1',
-      customerId: 'cust-2',
-      customerName: 'Pranjal Kulkarni',
-      area: 'Ramdaspeth',
-      type: 'skip',
-      slot: 'lunch',
-      startDate: today,
-      endDate: today,
-      quantity: 1,
-      reason: 'Office team lunch outside',
-      status: 'approved',
-      adminNote: 'Approved — 1 day extended per policy',
-      createdAt: yesterday,
-    },
-    {
-      id: 'req-2',
-      customerId: 'cust-3',
-      customerName: 'Rohan Meshram',
-      area: 'Manish Nagar',
-      type: 'pause',
-      slot: 'both',
-      startDate: yesterday,
-      endDate: tomorrow,
-      quantity: 1,
-      reason: 'Travelling to Amravati for 3 days',
-      status: 'approved',
-      adminNote: 'Service paused for 3 days',
-      createdAt: toIsoDate(-2),
-    },
-    {
-      id: 'req-3',
-      customerId: 'cust-5',
-      customerName: 'Siddharth Wagh',
-      area: 'Sitabuldi',
-      type: 'extra',
-      slot: 'lunch',
-      startDate: today,
-      endDate: today,
-      quantity: 2,
-      reason: 'Two colleagues visiting office today',
-      status: 'approved',
-      adminNote: 'Added 2 extra lunch tiffins (₹150)',
-      createdAt: today,
-    },
-    {
-      id: 'req-4',
-      customerId: 'cust-1',
-      customerName: 'Aarav Deshmukh',
-      area: 'Dharampeth',
-      type: 'extra',
-      slot: 'dinner',
-      startDate: tomorrow,
-      endDate: tomorrow,
-      quantity: 1,
-      reason: 'Friend visiting hostel room for dinner',
-      status: 'pending',
-      adminNote: '',
-      createdAt: today,
-    },
-    {
-      id: 'req-5',
-      customerId: 'cust-8',
-      customerName: 'Mayur Chavan',
-      area: 'Laxmi Nagar',
-      type: 'skip',
-      slot: 'dinner',
-      startDate: tomorrow,
-      endDate: tomorrow,
-      quantity: 1,
-      reason: 'Family dinner function',
-      status: 'pending',
-      adminNote: '',
-      createdAt: today,
-    },
-  ]
-
-  const deliveries = [
-    { id: 'del-1', date: today, customerId: 'cust-1', customerName: 'Aarav Deshmukh', mobile: '9000000005', area: 'Dharampeth', address: customers[0].address, instructions: customers[0].deliveryInstructions, lat: customers[0].lat, lng: customers[0].lng, slot: 'lunch', quantity: 1, rider: 'Ramesh Kawale', status: 'delivered', note: 'Handed over at gate', updatedAt: '12:52 PM' },
-    { id: 'del-2', date: today, customerId: 'cust-4', customerName: 'Neha Bawankule', mobile: '9890033404', area: 'Pratap Nagar', address: customers[3].address, instructions: customers[3].deliveryInstructions, lat: customers[3].lat, lng: customers[3].lng, slot: 'lunch', quantity: 1, rider: 'Suresh Thakare', status: 'out_for_delivery', note: '', updatedAt: '1:05 PM' },
-    { id: 'del-3', date: today, customerId: 'cust-5', customerName: 'Siddharth Wagh', mobile: '9922044505', area: 'Sitabuldi', address: customers[4].address, instructions: customers[4].deliveryInstructions, lat: customers[4].lat, lng: customers[4].lng, slot: 'lunch', quantity: 4, rider: 'Ramesh Kawale', status: 'delivered', note: '2 regular + 2 extra', updatedAt: '1:10 PM' },
-    { id: 'del-4', date: today, customerId: 'cust-8', customerName: 'Mayur Chavan', mobile: '9764077808', area: 'Laxmi Nagar', address: customers[7].address, instructions: customers[7].deliveryInstructions, lat: customers[7].lat, lng: customers[7].lng, slot: 'lunch', quantity: 1, rider: 'Suresh Thakare', status: 'pending', note: '', updatedAt: '12:20 PM' },
-    { id: 'del-5', date: today, customerId: 'cust-1', customerName: 'Aarav Deshmukh', mobile: '9000000005', area: 'Dharampeth', address: customers[0].address, instructions: customers[0].deliveryInstructions, lat: customers[0].lat, lng: customers[0].lng, slot: 'dinner', quantity: 1, rider: 'Ramesh Kawale', status: 'pending', note: '', updatedAt: '—' },
-    { id: 'del-6', date: today, customerId: 'cust-2', customerName: 'Pranjal Kulkarni', mobile: '9823011202', area: 'Ramdaspeth', address: customers[1].address, instructions: customers[1].deliveryInstructions, lat: customers[1].lat, lng: customers[1].lng, slot: 'dinner', quantity: 1, rider: 'Ramesh Kawale', status: 'pending', note: '', updatedAt: '—' },
-    { id: 'del-7', date: today, customerId: 'cust-6', customerName: 'Vaishnavi Gadkari', mobile: '9850055606', area: 'Bajaj Nagar', address: customers[5].address, instructions: customers[5].deliveryInstructions, lat: customers[5].lat, lng: customers[5].lng, slot: 'dinner', quantity: 1, rider: 'Suresh Thakare', status: 'pending', note: '', updatedAt: '—' },
-    { id: 'del-8', date: today, customerId: 'cust-8', customerName: 'Mayur Chavan', mobile: '9764077808', area: 'Laxmi Nagar', address: customers[7].address, instructions: customers[7].deliveryInstructions, lat: customers[7].lat, lng: customers[7].lng, slot: 'dinner', quantity: 1, rider: 'Suresh Thakare', status: 'pending', note: '', updatedAt: '—' },
-  ]
-
-  const payments = [
-    {
-      id: 'pay-1',
-      customerId: 'cust-1',
-      customerName: 'Aarav Deshmukh',
-      amount: 2600,
-      type: 'upi',
-      utr: '434109882145',
-      screenshot: null,
-      status: 'verified',
-      note: 'Verified against SBI UPI statement',
-      createdAt: toIsoDate(-12),
-      verifiedAt: toIsoDate(-12),
-    },
-    {
-      id: 'pay-2',
-      customerId: 'cust-1',
-      customerName: 'Aarav Deshmukh',
-      amount: 1000,
-      type: 'upi',
-      utr: '434519002311',
-      screenshot: null,
-      status: 'pending',
-      note: 'Balance for current month cycle',
-      createdAt: today,
-      verifiedAt: null,
-    },
-    {
-      id: 'pay-3',
-      customerId: 'cust-2',
-      customerName: 'Pranjal Kulkarni',
-      amount: 3100,
-      type: 'upi',
-      utr: '434001129844',
-      screenshot: null,
-      status: 'verified',
-      note: 'Paid in full',
-      createdAt: toIsoDate(-20),
-      verifiedAt: toIsoDate(-20),
-    },
-    {
-      id: 'pay-4',
-      customerId: 'cust-5',
-      customerName: 'Siddharth Wagh',
-      amount: 1300,
-      type: 'upi',
-      utr: '434520194402',
-      screenshot: null,
-      status: 'pending',
-      note: 'Remaining balance + extra tiffins',
-      createdAt: today,
-      verifiedAt: null,
-    },
-    {
-      id: 'pay-5',
-      customerId: 'cust-4',
-      customerName: 'Neha Bawankule',
-      amount: 1950,
-      type: 'cash',
-      utr: 'CASH-2026-104',
-      screenshot: null,
-      status: 'verified',
-      note: 'Collected by Ramesh Kawale',
-      createdAt: toIsoDate(-26),
-      verifiedAt: toIsoDate(-26),
-    },
-  ]
-
-  const feedback = [
-    {
-      id: 'fb-1',
-      customerId: 'cust-1',
-      customerName: 'Aarav Deshmukh',
-      category: 'food_quality',
-      rating: 5,
-      comment: 'Wednesday Patodi Rassa tasted just like home. Phulkas were soft and warm.',
-      createdAt: toIsoDate(-3),
-    },
-    {
-      id: 'fb-2',
-      customerId: 'cust-2',
-      customerName: 'Pranjal Kulkarni',
-      category: 'delivery',
-      rating: 4,
-      comment: 'Consistent 12:40 PM drop at Ramdaspeth office reception.',
-      createdAt: toIsoDate(-5),
-    },
-  ]
-
-  const complaints = [
-    {
-      id: 'cmp-1',
-      customerId: 'cust-1',
-      customerName: 'Aarav Deshmukh',
-      category: 'quantity',
-      subject: 'Missing extra phulka on Tuesday',
-      description: 'Requested medium spice and 4 phulkas, received 3 in Tuesday lunch box.',
-      status: 'in_progress',
-      adminResponse: 'Noted with packing counter; added 1 complimentary sweet with Thursday lunch.',
-      createdAt: yesterday,
-    },
-    {
-      id: 'cmp-2',
-      customerId: 'cust-6',
-      customerName: 'Vaishnavi Gadkari',
-      category: 'delivery',
-      subject: 'Dinner arrived 20 mins late',
-      description: 'Bajaj Nagar hostel gate drop was at 9:15 PM instead of 8:50 PM.',
-      status: 'resolved',
-      adminResponse: 'Route sequence adjusted for VNIT gate lane.',
-      createdAt: toIsoDate(-4),
-    },
-  ]
-
-  const notifications = [
-    {
-      id: 'not-1',
-      targetRole: 'customer',
-      customerId: 'cust-1',
-      title: 'Today’s Lunch Delivered',
-      message: 'Your Dharampeth lunch tiffin was delivered at 12:52 PM by Ramesh Kawale.',
-      read: false,
-      createdAt: today,
-    },
-    {
-      id: 'not-2',
-      targetRole: 'customer',
-      customerId: 'cust-1',
-      title: 'Payment Verification Pending',
-      message: 'UTR 434519002311 (₹1,000) is queued for admin bank check.',
-      read: false,
-      createdAt: today,
-    },
-    {
-      id: 'not-3',
-      targetRole: 'admin',
-      customerId: null,
-      title: '2 UPI Proofs Pending Verification',
-      message: 'Aarav Deshmukh and Siddharth Wagh submitted UTR references today.',
-      read: false,
-      createdAt: today,
-    },
-    {
-      id: 'not-4',
-      targetRole: 'admin',
-      customerId: null,
-      title: '2 Memberships Expiring Within 5 Days',
-      message: 'Neha Bawankule (3 days) and Vaishnavi Gadkari (4 days) are due for renewal.',
-      read: false,
-      createdAt: today,
-    },
-  ]
-
-  const staff = [
-    { id: 'st-1', name: 'Rajesh Deshpande', mobile: '9000000001', role: 'super_admin', area: 'All Nagpur Zones', status: 'active' },
-    { id: 'st-2', name: 'Sneha Kulkarni', mobile: '9000000002', role: 'admin', area: 'Central Hub', status: 'active' },
-    { id: 'st-3', name: 'Amol Joshi', mobile: '9000000003', role: 'manager', area: 'Kitchen & Dispatch', status: 'active' },
-    { id: 'st-4', name: 'Ramesh Kawale', mobile: '9000000004', role: 'delivery', area: 'Dharampeth, Sitabuldi, Civil Lines, Ramdaspeth', status: 'active' },
-    { id: 'st-5', name: 'Suresh Thakare', mobile: '9823100005', role: 'delivery', area: 'Bajaj Nagar, Laxmi Nagar, Pratap Nagar, Manish Nagar, Besa', status: 'active' },
-    { id: 'st-6', name: 'Prashant Meshram', mobile: '9823100006', role: 'delivery', area: 'Sadar, Jaripatka, Wardhaman Nagar, Nandanvan', status: 'active' },
-    { id: 'st-7', name: 'Vikram Gadkari', mobile: '9823100007', role: 'delivery', area: 'Ambazari, Trimurti Nagar, Hingna Road', status: 'active' },
-  ]
-
   return {
     plans: INITIAL_PLANS,
     settings: INITIAL_SETTINGS,
-    customers,
-    requests,
-    deliveries,
-    payments,
-    feedback,
-    complaints,
-    notifications,
-    staff,
+    customers: [],
+    requests: [],
+    deliveries: [],
+    payments: [],
+    feedback: [],
+    complaints: [],
+    notifications: [],
+    staff: [],
   }
+}
+
+const MOJIBAKE_MAP = [
+  ['â€“', '–'],
+  ['â€”', '—'],
+  ['â€œ', '“'],
+  ['â€', '”'],
+  ['â€™', '’'],
+  ['â€˜', '‘'],
+  ['â‚¹', '₹'],
+  ['Â·', '·'],
+  ['â†’', '→'],
+  ['â†', '←'],
+  ['âœ•', '✕'],
+  ['â˜…', '★'],
+]
+
+function sanitizeValue(val) {
+  if (typeof val === 'string') {
+    let out = val
+    for (const [bad, good] of MOJIBAKE_MAP) {
+      if (out.includes(bad)) out = out.split(bad).join(good)
+    }
+    return out
+  }
+  if (Array.isArray(val)) return val.map(sanitizeValue)
+  if (val && typeof val === 'object') {
+    const cleaned = {}
+    for (const [k, v] of Object.entries(val)) {
+      cleaned[k] = sanitizeValue(v)
+    }
+    return cleaned
+  }
+  return val
 }
 
 function loadState() {
@@ -580,7 +164,7 @@ function loadState() {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && Array.isArray(parsed.customers) && Array.isArray(parsed.plans)) {
-        return parsed
+        return sanitizeValue(parsed)
       }
     }
   } catch {
@@ -590,7 +174,56 @@ function loadState() {
 }
 
 export default function ErpProvider({ children }) {
+  const { isLoggedIn, user } = useAuth()
+  const { error: toastError, success: toastSuccess } = useToast()
   const [state, setState] = useState(loadState)
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  )
+  const [serverStatus, setServerStatus] = useState('ok') // ok | down
+  const [syncError, setSyncError] = useState('')
+  const [isBootstrapping, setIsBootstrapping] = useState(false)
+  const [hasBootstrapped, setHasBootstrapped] = useState(false)
+  const [syncTrigger, setSyncTrigger] = useState(0)
+
+  const retrySync = useCallback(() => {
+    setSyncTrigger((n) => n + 1)
+  }, [])
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true)
+      setSyncTrigger((n) => n + 1)
+    }
+    const handleOffline = () => {
+      setIsOnline(false)
+      setSyncError('No internet connection. Please check your Wi-Fi or mobile data.')
+    }
+    const handleNetworkErr = (e) => {
+      if (e.detail?.isOffline) {
+        setIsOnline(false)
+      } else {
+        setServerStatus('down')
+      }
+      if (e.detail?.message) setSyncError(e.detail.message)
+    }
+    const handleNetworkOk = () => {
+      setIsOnline(true)
+      setServerStatus('ok')
+      setSyncError('')
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('mauli:network-error', handleNetworkErr)
+    window.addEventListener('mauli:network-ok', handleNetworkOk)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('mauli:network-error', handleNetworkErr)
+      window.removeEventListener('mauli:network-ok', handleNetworkOk)
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -600,21 +233,119 @@ export default function ErpProvider({ children }) {
     }
   }, [state])
 
-  const resetDemoData = useCallback(() => {
-    const fresh = buildInitialData()
-    setState(fresh)
+  // Hydrate ERP state from MongoDB whenever user logs in or retries connection
+  useEffect(() => {
+    if (!isLoggedIn || !user) {
+      setIsBootstrapping(false)
+      setHasBootstrapped(false)
+      return
+    }
+    let cancelled = false
+
+    const hydrateFromMongo = async () => {
+      setIsBootstrapping(true)
+      try {
+        const remote = await erpApi.bootstrapErp()
+        if (cancelled || !remote) return
+        setServerStatus('ok')
+        setSyncError('')
+        setState((prev) => {
+          const mergedCustomers = Array.isArray(remote.customers) && remote.customers.length > 0
+            ? [
+                ...remote.customers,
+                ...prev.customers.filter(
+                  (localC) =>
+                    !remote.customers.some(
+                      (rc) =>
+                        rc.id === localC.id ||
+                        (rc.email && localC.email && rc.email.toLowerCase() === localC.email.toLowerCase())
+                    )
+                ),
+              ]
+            : prev.customers
+
+          return {
+            ...prev,
+            ...(Array.isArray(remote.plans) && remote.plans.length > 0 ? { plans: remote.plans } : {}),
+            ...(remote.settings ? { settings: { ...prev.settings, ...remote.settings } } : {}),
+            customers: mergedCustomers,
+            ...(Array.isArray(remote.payments) && remote.payments.length > 0 ? { payments: remote.payments } : {}),
+            ...(Array.isArray(remote.requests) && remote.requests.length > 0 ? { requests: remote.requests } : {}),
+            ...(Array.isArray(remote.deliveries) && remote.deliveries.length > 0 ? { deliveries: remote.deliveries } : {}),
+            ...(Array.isArray(remote.feedback) && remote.feedback.length > 0 ? { feedback: remote.feedback } : {}),
+            ...(Array.isArray(remote.complaints) && remote.complaints.length > 0 ? { complaints: remote.complaints } : {}),
+            ...(Array.isArray(remote.staff) && remote.staff.length > 0 ? { staff: remote.staff } : {}),
+          }
+        })
+        if (syncTrigger > 0) {
+          toastSuccess('Reconnected to Mauli Mess server.')
+        }
+      } catch (err) {
+        if (cancelled) return
+        const msg =
+          err?.userMessage ||
+          'Unable to reach Mauli Mess server. Check your internet connection.'
+        setSyncError(msg)
+        if (err?.isOffline) {
+          setIsOnline(false)
+        } else {
+          setServerStatus('down')
+        }
+      } finally {
+        if (!cancelled) {
+          setIsBootstrapping(false)
+          setHasBootstrapped(true)
+        }
+      }
+    }
+
+    hydrateFromMongo()
+    return () => {
+      cancelled = true
+    }
+  }, [isLoggedIn, user, syncTrigger, toastSuccess])
+
+  const buildNewCustomerRecord = useCallback((user) => {
+    const today = toIsoDate(0)
+    return {
+      id: `cust-${user.id}`,
+      userId: user.id,
+      name: user.name || 'New Member',
+      mobile: user.mobile || '',
+      email: user.email || '',
+      area: 'Dharampeth',
+      address: '',
+      deliveryInstructions: '',
+      lat: 21.1422,
+      lng: 79.0626,
+      spiceLevel: 'medium',
+      dietaryNotes: '',
+      status: 'active',
+      planId: null,
+      lunchQty: 0,
+      dinnerQty: 0,
+      membershipStatus: 'registered',
+      startDate: null,
+      endDate: null,
+      creditAmount: 0,
+      monthlyCharges: 0,
+      paidAmount: 0,
+      joinedAt: today,
+    }
   }, [])
 
   const getCustomerForUser = useCallback(
     (user) => {
       if (!user) return null
-      return (
-        state.customers.find(
-          (c) => c.userId === user.id || (user.mobile && c.mobile === user.mobile) || (user.email && c.email === user.email)
-        ) || state.customers[0]
+      const existing = state.customers.find(
+        (c) =>
+          c.userId === user.id ||
+          (user.mobile && c.mobile === user.mobile) ||
+          (user.email && c.email && c.email.toLowerCase() === user.email.toLowerCase())
       )
+      return existing || buildNewCustomerRecord(user)
     },
-    [state.customers]
+    [state.customers, buildNewCustomerRecord]
   )
 
   const addCustomer = useCallback((payload) => {
@@ -650,46 +381,122 @@ export default function ErpProvider({ children }) {
       ...prev,
       customers: [newCustomer, ...prev.customers],
     }))
+    void erpApi.dispatchErpAction('CREATE_CUSTOMER', newCustomer).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     return newCustomer
   }, [state.plans])
 
   const updateCustomer = useCallback((customerId, patch) => {
-    setState((prev) => ({
-      ...prev,
-      customers: prev.customers.map((c) => (c.id === customerId ? { ...c, ...patch } : c)),
-    }))
-  }, [])
+    const existing = state.customers.find((c) => c.id === customerId)
+    void erpApi.dispatchErpAction('UPDATE_CUSTOMER', { customer: existing || patch, patch }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    setState((prev) => {
+      const exists = prev.customers.some((c) => c.id === customerId)
+      if (exists) {
+        return {
+          ...prev,
+          customers: prev.customers.map((c) => (c.id === customerId ? { ...c, ...patch } : c)),
+        }
+      }
+      const created = {
+        id: customerId,
+        userId: String(customerId).replace(/^cust-/, ''),
+        name: patch.name || 'New Member',
+        mobile: patch.mobile || '',
+        email: patch.email || '',
+        area: patch.area || 'Dharampeth',
+        address: patch.address || '',
+        deliveryInstructions: patch.deliveryInstructions || '',
+        lat: patch.lat ?? 21.1422,
+        lng: patch.lng ?? 79.0626,
+        spiceLevel: patch.spiceLevel || 'medium',
+        dietaryNotes: patch.dietaryNotes || '',
+        status: 'active',
+        planId: null,
+        lunchQty: 0,
+        dinnerQty: 0,
+        membershipStatus: 'registered',
+        startDate: null,
+        endDate: null,
+        creditAmount: 0,
+        monthlyCharges: 0,
+        paidAmount: 0,
+        joinedAt: toIsoDate(0),
+        ...patch,
+      }
+      return {
+        ...prev,
+        customers: [created, ...prev.customers],
+      }
+    })
+  }, [state.customers])
 
-  const assignOrRenewMembership = useCallback((customerId, { planId, startDate, adjustment = 0, reason = '' }) => {
+  const assignOrRenewMembership = useCallback((customerId, { planId, startDate, adjustment = 0, reason = '', customerMeta = null, status = 'active' }) => {
+    const existingCust = state.customers.find((c) => c.id === customerId) || customerMeta
+    void erpApi
+      .dispatchErpAction('ASSIGN_MEMBERSHIP', {
+        customer: existingCust,
+        planId,
+        startDate: startDate || toIsoDate(0),
+        adjustment,
+        reason,
+        status,
+      })
+      .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => {
       const plan = prev.plans.find((p) => p.id === planId)
       if (!plan) return prev
       const start = startDate || toIsoDate(0)
       const end = addDays(start, plan.durationDays)
       const finalCharge = Math.max(0, plan.price + Number(adjustment || 0))
+      const exists = prev.customers.some((c) => c.id === customerId)
+
+      const applyPlan = (c) => ({
+        ...c,
+        planId: plan.id,
+        lunchQty: plan.slots.includes('lunch') ? Math.max(1, c.lunchQty || 1) : 0,
+        dinnerQty: plan.slots.includes('dinner') ? Math.max(1, c.dinnerQty || 1) : 0,
+        membershipStatus: status,
+        startDate: start,
+        endDate: end,
+        monthlyCharges: finalCharge,
+      })
+
+      const nextCustomers = exists
+        ? prev.customers.map((c) => (c.id === customerId ? applyPlan(c) : c))
+        : [
+            applyPlan({
+              id: customerId,
+              userId: customerMeta?.id || String(customerId).replace(/^cust-/, ''),
+              name: customerMeta?.name || 'New Member',
+              mobile: customerMeta?.mobile || '',
+              email: customerMeta?.email || '',
+              area: 'Dharampeth',
+              address: '',
+              deliveryInstructions: '',
+              lat: 21.1422,
+              lng: 79.0626,
+              spiceLevel: 'medium',
+              dietaryNotes: '',
+              status: 'active',
+              creditAmount: 0,
+              paidAmount: 0,
+              joinedAt: toIsoDate(0),
+            }),
+            ...prev.customers,
+          ]
+
       return {
         ...prev,
-        customers: prev.customers.map((c) =>
-          c.id === customerId
-            ? {
-                ...c,
-                planId: plan.id,
-                lunchQty: plan.slots.includes('lunch') ? Math.max(1, c.lunchQty || 1) : 0,
-                dinnerQty: plan.slots.includes('dinner') ? Math.max(1, c.dinnerQty || 1) : 0,
-                membershipStatus: 'active',
-                startDate: start,
-                endDate: end,
-                monthlyCharges: finalCharge,
-              }
-            : c
-        ),
+        customers: nextCustomers,
         notifications: [
           {
             id: `not-${Date.now()}`,
             targetRole: 'customer',
             customerId,
-            title: 'Membership Updated',
-            message: `${plan.name} active from ${start} to ${end}${reason ? ` (${reason})` : ''}.`,
+            title: status === 'pending_payment' ? 'Plan Selected · Payment Due' : 'Membership Updated',
+            message:
+              status === 'pending_payment'
+                ? `${plan.name} (₹${finalCharge.toLocaleString('en-IN')}) selected. Complete UPI payment to activate.`
+                : `${plan.name} active from ${start} to ${end}${reason ? ` (${reason})` : ''}.`,
             read: false,
             createdAt: toIsoDate(0),
           },
@@ -697,7 +504,7 @@ export default function ErpProvider({ children }) {
         ],
       }
     })
-  }, [])
+  }, [state.customers])
 
   const submitMealRequest = useCallback(
     ({ customerId, type, slot, startDate, endDate, quantity = 1, reason = '' }) => {
@@ -732,6 +539,12 @@ export default function ErpProvider({ children }) {
         createdAt: today,
       }
 
+      void erpApi
+        .dispatchErpAction('SUBMIT_REQUEST', {
+          ...newReq,
+          customer,
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
       setState((prev) => ({
         ...prev,
         requests: [newReq, ...prev.requests],
@@ -754,13 +567,35 @@ export default function ErpProvider({ children }) {
   )
 
   const cancelMealRequest = useCallback((requestId) => {
+    const targetReq = state.requests.find((r) => r.id === requestId)
+    const targetCust = targetReq ? state.customers.find((c) => c.id === targetReq.customerId) : null
+    void erpApi
+      .dispatchErpAction('CANCEL_REQUEST', {
+        requestId,
+        customer: targetCust,
+      })
+      .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => ({
       ...prev,
       requests: prev.requests.filter((r) => !(r.id === requestId && r.status === 'pending')),
     }))
-  }, [])
+  }, [state.requests, state.customers])
 
   const decideMealRequest = useCallback((requestId, status, adminNote = '') => {
+    const targetReq = state.requests.find((r) => r.id === requestId)
+    const targetCust = targetReq ? state.customers.find((c) => c.id === targetReq.customerId) : null
+    if (targetReq) {
+      void erpApi
+        .dispatchErpAction('DECIDE_REQUEST', {
+          customer: targetCust,
+          type: targetReq.type,
+          slot: targetReq.slot,
+          quantity: targetReq.quantity,
+          status,
+          adminNote,
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
     setState((prev) => {
       const req = prev.requests.find((r) => r.id === requestId)
       if (!req) return prev
@@ -815,13 +650,13 @@ export default function ErpProvider({ children }) {
         ],
       }
     })
-  }, [])
+  }, [state.customers])
 
   const getDailyMealSheet = useCallback(
     (dateStr) => {
       const targetDate = dateStr || toIsoDate(0)
       const rows = state.customers
-        .filter((c) => c.status === 'active' && c.membershipStatus !== 'expired' && c.membershipStatus !== 'cancelled')
+        .filter((c) => c.status === 'active' && !['expired', 'cancelled', 'registered', 'pending_payment'].includes(c.membershipStatus))
         .map((c) => {
           const activePause = state.requests.find(
             (r) =>
@@ -932,13 +767,19 @@ export default function ErpProvider({ children }) {
   )
 
   const assignRiderToDelivery = useCallback((deliveryId, rider) => {
+    const target = state.deliveries.find((d) => d.id === deliveryId)
+    const cust = target ? state.customers.find((c) => c.id === target.customerId) : null
+    if (target) {
+      void erpApi.dispatchErpAction('DELIVERY_UPDATE', { ...target, customer: cust, rider }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
     setState((prev) => ({
       ...prev,
       deliveries: prev.deliveries.map((d) => (d.id === deliveryId ? { ...d, rider } : d)),
     }))
-  }, [])
+  }, [state.deliveries, state.customers])
 
   const bulkAssignRiderByArea = useCallback((area, rider) => {
+    void erpApi.dispatchErpAction('BULK_ASSIGN_RIDER', { date: toIsoDate(0), area, rider }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => ({
       ...prev,
       deliveries: prev.deliveries.map((d) => (d.area === area ? { ...d, rider } : d)),
@@ -947,6 +788,18 @@ export default function ErpProvider({ children }) {
 
   const updateDeliveryStatus = useCallback((deliveryId, status, note = '') => {
     const nowTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+    const targetDel = state.deliveries.find((d) => d.id === deliveryId)
+    const custDel = targetDel ? state.customers.find((c) => c.id === targetDel.customerId) : null
+    if (targetDel) {
+      void erpApi
+        .dispatchErpAction('DELIVERY_UPDATE', {
+          ...targetDel,
+          customer: custDel,
+          status,
+          note: note || targetDel.note,
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
     setState((prev) => {
       const target = prev.deliveries.find((d) => d.id === deliveryId)
       return {
@@ -970,7 +823,7 @@ export default function ErpProvider({ children }) {
           : prev.notifications,
       }
     })
-  }, [])
+  }, [state.deliveries, state.customers])
 
   const submitPaymentProof = useCallback(
     ({ customerId, amount, utr, screenshot = null, note = '' }) => {
@@ -1018,23 +871,66 @@ export default function ErpProvider({ children }) {
           ...prev.notifications,
         ],
       }))
+
+      const proofUrl = typeof screenshot === 'string' && !screenshot.startsWith('data:') ? screenshot : null
+      const plan = state.plans.find((pl) => pl.id === customer.planId)
+
+      void erpApi
+        .syncPaymentRecord({
+          customerEmail: customer.email,
+          customerMobile: customer.mobile,
+          amount: Number(amount),
+          type: 'upi',
+          utr: cleanUtr,
+          proofUrl,
+          status: 'pending',
+          notes: note.trim() || 'Submitted via customer UPI QR portal',
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+
+      void erpApi
+        .notifyPaymentSubmitted({
+          customerName: customer.name,
+          customerEmail: customer.email,
+          customerPhone: customer.mobile,
+          deliveryAddress: [customer.address, customer.area].filter(Boolean).join(', ') || 'Nagpur',
+          planName: plan?.name || 'Mauli Mess Tiffin Plan',
+          mealSlots: Array.isArray(plan?.slots)
+            ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
+            : 'Lunch + Dinner',
+          amountPaid: Number(amount),
+          utrNumber: cleanUtr,
+          proofUrl,
+        })
+        .catch(() => {})
+
       return newPayment
     },
-    [state.customers, state.payments, state.settings.screenshotRequired]
+    [state.customers, state.payments, state.plans, state.settings.screenshotRequired]
   )
 
   const verifyOrRejectPayment = useCallback((paymentId, status, note = '') => {
+    const payment = state.payments.find((p) => p.id === paymentId)
+    const customer = payment ? state.customers.find((c) => c.id === payment.customerId) : null
+    const plan = customer ? state.plans.find((pl) => pl.id === customer.planId) : null
+
     setState((prev) => {
-      const payment = prev.payments.find((p) => p.id === paymentId)
-      if (!payment || payment.status === status) return prev
+      const targetPay = prev.payments.find((p) => p.id === paymentId)
+      if (!targetPay || targetPay.status === status) return prev
 
       let nextCustomers = prev.customers
-      if (status === 'verified' && payment.status !== 'verified') {
-        nextCustomers = prev.customers.map((c) =>
-          c.id === payment.customerId
-            ? { ...c, paidAmount: (c.paidAmount || 0) + payment.amount }
-            : c
-        )
+      if (status === 'verified' && targetPay.status !== 'verified') {
+        nextCustomers = prev.customers.map((c) => {
+          if (c.id !== targetPay.customerId) return c
+          const nextPaid = (c.paidAmount || 0) + targetPay.amount
+          const shouldActivate =
+            c.membershipStatus === 'pending_payment' && nextPaid >= (c.monthlyCharges || 0)
+          return {
+            ...c,
+            paidAmount: nextPaid,
+            membershipStatus: shouldActivate ? 'active' : c.membershipStatus,
+          }
+        })
       }
 
       return {
@@ -1054,9 +950,9 @@ export default function ErpProvider({ children }) {
           {
             id: `not-${Date.now()}`,
             targetRole: 'customer',
-            customerId: payment.customerId,
+            customerId: targetPay.customerId,
             title: `Payment ${status}`,
-            message: `₹${payment.amount} (UTR: ${payment.utr}) was marked ${status}${note ? ` — ${note}` : '.'}`,
+            message: `₹${targetPay.amount} (UTR: ${targetPay.utr}) was marked ${status}${note ? ` — ${note}` : '.'}`,
             read: false,
             createdAt: toIsoDate(0),
           },
@@ -1064,7 +960,51 @@ export default function ErpProvider({ children }) {
         ],
       }
     })
-  }, [])
+
+    if (payment && (status === 'verified' || status === 'rejected')) {
+      void erpApi
+        .syncPaymentRecord({
+          customerEmail: customer?.email,
+          customerMobile: customer?.mobile,
+          amount: payment.amount,
+          type: payment.type || 'upi',
+          utr: payment.utr,
+          status,
+          notes: note || payment.note,
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
+
+    if (status === 'verified' && payment && payment.status !== 'verified') {
+      void erpApi
+        .notifyPaymentConfirmed({
+          customerName: customer?.name || payment.customerName || 'Member',
+          customerEmail: customer?.email || '',
+          customerPhone: customer?.mobile || '',
+          deliveryAddress: [customer?.address, customer?.area].filter(Boolean).join(', ') || 'Nagpur',
+          planName: plan?.name || 'Mauli Mess Tiffin Plan',
+          mealSlots: Array.isArray(plan?.slots)
+            ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
+            : 'Lunch + Dinner',
+          durationDays: plan?.durationDays || 30,
+          startDate: customer?.startDate || toIsoDate(0),
+          endDate: customer?.endDate || '',
+          amountPaid: payment.amount,
+          utrNumber: payment.utr,
+        })
+        .then((res) => {
+          const reason = res?.email?.reason || res?.ownerEmail?.reason
+          if (reason === 'smtp_not_configured') {
+            toastError('Payment verified, but emails were not sent: configure SMTP_HOST, SMTP_USER, and SMTP_PASS in server/.env.')
+          } else if (res?.email?.error || res?.ownerEmail?.error) {
+            toastError(`Email delivery error: ${res?.email?.error || res?.ownerEmail?.error}`)
+          }
+        })
+        .catch((err) => {
+          if (err?.userMessage) toastError(err.userMessage)
+        })
+    }
+  }, [state.payments, state.customers, state.plans])
 
   const recordOfflinePayment = useCallback(({ customerId, amount, type = 'cash', note = '' }) => {
     const customer = state.customers.find((c) => c.id === customerId)
@@ -1088,11 +1028,32 @@ export default function ErpProvider({ children }) {
 
     setState((prev) => ({
       ...prev,
-      customers: prev.customers.map((c) =>
-        c.id === customerId ? { ...c, paidAmount: (c.paidAmount || 0) + amt } : c
-      ),
+      customers: prev.customers.map((c) => {
+        if (c.id !== customerId) return c
+        const nextPaid = (c.paidAmount || 0) + amt
+        const shouldActivate =
+          c.membershipStatus === 'pending_payment' && nextPaid >= (c.monthlyCharges || 0)
+        return {
+          ...c,
+          paidAmount: nextPaid,
+          membershipStatus: shouldActivate ? 'active' : c.membershipStatus,
+        }
+      }),
       payments: [newPayment, ...prev.payments],
     }))
+
+    void erpApi
+      .syncPaymentRecord({
+        customerEmail: customer.email,
+        customerMobile: customer.mobile,
+        amount: amt,
+        type,
+        utr: newPayment.utr,
+        status: 'verified',
+        notes: newPayment.note,
+      })
+      .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+
     return newPayment
   }, [state.customers])
 
@@ -1109,6 +1070,7 @@ export default function ErpProvider({ children }) {
       createdAt: toIsoDate(0),
     }
     setState((prev) => ({ ...prev, feedback: [item, ...prev.feedback] }))
+    void erpApi.dispatchErpAction('SUBMIT_FEEDBACK', { ...item, customer }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     return item
   }, [state.customers])
 
@@ -1126,6 +1088,7 @@ export default function ErpProvider({ children }) {
       adminResponse: '',
       createdAt: toIsoDate(0),
     }
+    void erpApi.dispatchErpAction('SUBMIT_COMPLAINT', { ...item, customer }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => ({
       ...prev,
       complaints: [item, ...prev.complaints],
@@ -1146,6 +1109,18 @@ export default function ErpProvider({ children }) {
   }, [state.customers])
 
   const updateComplaint = useCallback((complaintId, status, adminResponse) => {
+    const targetCmp = state.complaints.find((c) => c.id === complaintId)
+    const targetCust = targetCmp ? state.customers.find((c) => c.id === targetCmp.customerId) : null
+    if (targetCmp) {
+      void erpApi
+        .dispatchErpAction('UPDATE_COMPLAINT', {
+          customer: targetCust,
+          subject: targetCmp.subject,
+          status,
+          adminResponse,
+        })
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
     setState((prev) => {
       const target = prev.complaints.find((c) => c.id === complaintId)
       return {
@@ -1169,29 +1144,62 @@ export default function ErpProvider({ children }) {
           : prev.notifications,
       }
     })
-  }, [])
+  }, [state.deliveries, state.customers])
 
-  const updateSettings = useCallback((patch) => {
+  const updateSettings = useCallback((patch, actorRole = '') => {
+    const OWNER_ONLY_KEYS = [
+      'upiId',
+      'upiMerchantName',
+      'upiQrLabel',
+      'upiQrImageUrl',
+      'bankAccountHolder',
+      'bankName',
+      'bankAccountNumber',
+      'bankIfsc',
+      'bankBranch',
+    ]
+    const touchesOwnerFields = Object.keys(patch || {}).some((k) => OWNER_ONLY_KEYS.includes(k))
+    if (touchesOwnerFields && actorRole !== 'super_admin') {
+      throw new Error('Only Super Admin (Owner) can update UPI QR or bank details.')
+    }
     setState((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch },
     }))
+    void erpApi.dispatchErpAction('UPDATE_SETTINGS', { patch }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
   }, [])
 
   const savePlan = useCallback((plan) => {
+    const planId = plan.id || `plan-${Date.now()}`
+    const normalizedPlan = {
+      ...plan,
+      id: planId,
+      badgeText: plan.badgeText || 'Most Popular',
+      features: Array.isArray(plan.features) ? plan.features : [],
+      sortOrder: Number(plan.sortOrder ?? 10),
+      popular: Boolean(plan.popular),
+      active: plan.active !== false,
+    }
+    void erpApi.dispatchErpAction('SAVE_PLAN', { plan: normalizedPlan }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => {
-      const exists = prev.plans.some((p) => p.id === plan.id)
-      if (exists) {
-        return {
-          ...prev,
-          plans: prev.plans.map((p) => (p.id === plan.id ? { ...p, ...plan } : p)),
-        }
-      }
+      const exists = prev.plans.some((p) => p.id === planId)
+      const nextPlans = exists
+        ? prev.plans.map((p) => (p.id === planId ? { ...p, ...normalizedPlan } : p))
+        : [...prev.plans, normalizedPlan]
       return {
         ...prev,
-        plans: [...prev.plans, { ...plan, id: `plan-${Date.now()}`, active: true }],
+        plans: [...nextPlans].sort((a, b) => (a.sortOrder ?? 10) - (b.sortOrder ?? 10) || a.price - b.price),
       }
     })
+    return normalizedPlan
+  }, [])
+
+  const deletePlan = useCallback((planId) => {
+    void erpApi.dispatchErpAction('DELETE_PLAN', { planId }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.filter((p) => p.id !== planId),
+    }))
   }, [])
 
   const markNotificationsRead = useCallback((role, customerId = null) => {
@@ -1210,6 +1218,7 @@ export default function ErpProvider({ children }) {
   }, [])
 
   const addStaffMember = useCallback((member) => {
+    void erpApi.dispatchErpAction('ADD_STAFF', { member }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => ({
       ...prev,
       staff: [{ ...member, id: `st-${Date.now()}`, status: 'active' }, ...prev.staff],
@@ -1217,19 +1226,29 @@ export default function ErpProvider({ children }) {
   }, [])
 
   const toggleStaffStatus = useCallback((staffId) => {
+    const targetStaff = state.staff.find((s) => s.id === staffId)
+    if (targetStaff) {
+      const nextStatus = targetStaff.status === 'active' ? 'inactive' : 'active'
+      void erpApi.dispatchErpAction('TOGGLE_STAFF', { member: targetStaff, nextStatus }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    }
     setState((prev) => ({
       ...prev,
       staff: prev.staff.map((s) =>
         s.id === staffId ? { ...s, status: s.status === 'active' ? 'inactive' : 'active' } : s
       ),
     }))
-  }, [])
+  }, [state.staff])
 
   const value = useMemo(
     () => ({
       ...state,
       today: toIsoDate(0),
-      resetDemoData,
+      isOnline,
+      serverStatus,
+      syncError,
+      isBootstrapping,
+      hasBootstrapped,
+      retrySync,
       getCustomerForUser,
       addCustomer,
       updateCustomer,
@@ -1249,13 +1268,19 @@ export default function ErpProvider({ children }) {
       updateComplaint,
       updateSettings,
       savePlan,
+      deletePlan,
       markNotificationsRead,
       addStaffMember,
       toggleStaffStatus,
     }),
     [
       state,
-      resetDemoData,
+      isOnline,
+      serverStatus,
+      syncError,
+      isBootstrapping,
+      hasBootstrapped,
+      retrySync,
       getCustomerForUser,
       addCustomer,
       updateCustomer,
@@ -1275,6 +1300,7 @@ export default function ErpProvider({ children }) {
       updateComplaint,
       updateSettings,
       savePlan,
+      deletePlan,
       markNotificationsRead,
       addStaffMember,
       toggleStaffStatus,

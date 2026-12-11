@@ -25,11 +25,13 @@ import MyDeliveries from '../pages/delivery/MyDeliveries'
 import AdminDashboard from '../pages/admin/AdminDashboard'
 import AdminCustomers from '../pages/admin/AdminCustomers'
 import AdminMemberships from '../pages/admin/AdminMemberships'
+import AdminPlans from '../pages/admin/AdminPlans'
 import AdminMeals from '../pages/admin/AdminMeals'
 import AdminDelivery from '../pages/admin/AdminDelivery'
 import AdminPayments from '../pages/admin/AdminPayments'
 import AdminReports from '../pages/admin/AdminReports'
 import AdminSettings from '../pages/admin/AdminSettings'
+import OwnerPaymentSettings from '../pages/admin/OwnerPaymentSettings'
 import ProtectedRoute from './ProtectedRoute'
 import RoleRoute from './RoleRoute'
 
@@ -91,11 +93,20 @@ export default function AppRoutes() {
         <Route index element={<AdminDashboard />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="memberships" element={<AdminMemberships />} />
+        <Route path="plans" element={<AdminPlans />} />
         <Route path="meals" element={<AdminMeals />} />
         <Route path="delivery" element={<AdminDelivery />} />
         <Route path="payments" element={<AdminPayments />} />
         <Route path="reports" element={<AdminReports />} />
         <Route path="settings" element={<AdminSettings />} />
+        <Route
+          path="owner-payments"
+          element={
+            <RoleRoute allowedRoles={['super_admin']}>
+              <OwnerPaymentSettings />
+            </RoleRoute>
+          }
+        />
       </Route>
 
       <Route path="auth-debug" element={<AuthDebug />} />

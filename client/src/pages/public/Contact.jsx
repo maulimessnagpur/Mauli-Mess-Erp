@@ -101,9 +101,13 @@ export default function Contact() {
               <Phone className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div className="text-sm">
                 <div className="font-semibold text-stone-900">Phone Support</div>
-                <a href={`tel:+${settings.whatsappNumber}`} className="text-brand-700 hover:underline">
-                  {settings.supportPhone}
-                </a>
+                {settings.supportPhone ? (
+                  <a href={`tel:${settings.supportPhone.replace(/\s+/g, '')}`} className="text-brand-700 hover:underline">
+                    {settings.supportPhone}
+                  </a>
+                ) : (
+                  <span className="text-stone-700">Available 9:30 AM – 9:30 PM</span>
+                )}
                 <p className="text-xs text-stone-500">9:30 AM – 9:30 PM daily</p>
               </div>
             </div>
@@ -112,14 +116,18 @@ export default function Contact() {
               <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div className="text-sm">
                 <div className="font-semibold text-stone-900">WhatsApp Desk</div>
-                <a
-                  href={`https://wa.me/${settings.whatsappNumber}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-brand-700 hover:underline"
-                >
-                  Message Mauli Mess Nagpur
-                </a>
+                {(settings.whatsappNumber || settings.supportPhone) ? (
+                  <a
+                    href={`https://wa.me/${(settings.whatsappNumber || settings.supportPhone).replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-brand-700 hover:underline"
+                  >
+                    Message Mauli Mess Nagpur
+                  </a>
+                ) : (
+                  <span className="text-stone-700">Message Mauli Mess Nagpur</span>
+                )}
                 <p className="text-xs text-stone-500">Quick response for route &amp; tiffin queries</p>
               </div>
             </div>

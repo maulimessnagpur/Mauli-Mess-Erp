@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { ExternalLink, MapPin, Search } from 'lucide-react'
+import { ExternalLink, LocateFixed, MapPin, Search } from 'lucide-react'
 import {
   NAGPUR_ZONES,
+  findNearestNagpurZone,
   getOsmEmbedUrl,
   getOsmPlaceUrl,
+  reverseGeocodeNagpur,
   searchNagpurNominatim,
 } from '../data/nagpurZones'
 import Button from './ui/Button'
@@ -24,12 +26,15 @@ export default function NagpurMapPicker({
 
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [results, setResults] = useState([])
+  const [locationNote, setLocationNote] = useState('')
   const [searchError, setSearchError] = useState('')
 
   const handleZoneChange = (zoneName) => {
     const zone = NAGPUR_ZONES.find((z) => z.name === zoneName)
     if (!zone) return
+    setLocationNote('')
     onSelectLocation({
       area: zone.name,
       lat: zone.lat,
@@ -38,10 +43,64 @@ export default function NagpurMapPicker({
     })
   }
 
+  const handleUseCurrentLocation = () => {
+    setSearchError('')
+    setLocationNote('')
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setSearchError('GPS location is not supported by your browser. Search or pick a zone above.')
+      return
+    }
+
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const gpsLat = Number(pos.coords.latitude.toFixed(6))
+        const gpsLng = Number(pos.coords.longitude.toFixed(6))
+        const { address: resolvedAddress, zone, distanceKm } = await reverseGeocodeNagpur(
+          gpsLat,
+          gpsLng
+        )
+
+        onSelectLocation({
+          area: zone.name,
+          lat: gpsLat,
+          lng: gpsLng,
+          address: resolvedAddress,
+        })
+
+        if (distanceKm > 25) {
+          setLocationNote(
+            `Pinned current GPS (${gpsLat.toFixed(4)}, ${gpsLng.toFixed(
+              4
+            )}). Nearest Nagpur delivery zone auto-selected: ${zone.name}.`
+          )
+        } else {
+          setLocationNote(
+            `Current GPS location fetched · Matched zone: ${zone.name} (${distanceKm.toFixed(1)} km away).`
+          )
+        }
+        setLocating(false)
+      },
+      (err) => {
+        setLocating(false)
+        if (err.code === 1) {
+          setSearchError('Location permission denied. Please allow location access in your browser.')
+        } else if (err.code === 3) {
+          setSearchError('Location request timed out. Try again or search your Nagpur landmark.')
+        } else {
+          setSearchError('Unable to detect your current GPS position right now.')
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    )
+  }
+
   const handleOsmSearch = async () => {
     if (!query.trim()) return
     setSearching(true)
     setSearchError('')
+    setLocationNote('')
     try {
       const items = await searchNagpurNominatim(query)
       setResults(items)
@@ -64,15 +123,27 @@ export default function NagpurMapPicker({
             Nagpur Delivery Pin (OpenStreetMap)
           </span>
         </div>
-        <a
-          href={getOsmPlaceUrl(currentLat, currentLng)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
-        >
-          Open in OSM
-          <ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={handleUseCurrentLocation}
+            loading={locating}
+          >
+            <LocateFixed className="h-3.5 w-3.5 text-brand-700" />
+            {locating ? 'Fetching GPS...' : 'Use Current Location'}
+          </Button>
+          <a
+            href={getOsmPlaceUrl(currentLat, currentLng)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
+          >
+            Open in OSM
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
 
       <Select
@@ -104,6 +175,12 @@ export default function NagpurMapPicker({
         </Button>
       </div>
 
+      {locationNote && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
+          {locationNote}
+        </p>
+      )}
+
       {searchError && <p className="text-xs text-amber-700">{searchError}</p>}
 
       {results.length > 0 && (
@@ -113,8 +190,9 @@ export default function NagpurMapPicker({
               <button
                 type="button"
                 onClick={() => {
+                  const { zone } = findNearestNagpurZone(r.lat, r.lng)
                   onSelectLocation({
-                    area: activeZone.name,
+                    area: zone.name,
                     lat: r.lat,
                     lng: r.lng,
                     address: r.displayName,

@@ -39,11 +39,17 @@ export default function CustomerHome() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Link to="/account/requests">
-            <Button variant="secondary" size="sm">
-              Skip / Pause / Extra
-            </Button>
-          </Link>
+          {!plan ? (
+            <Link to="/account/membership">
+              <Button size="sm">Choose a Tiffin Plan</Button>
+            </Link>
+          ) : (
+            <Link to="/account/requests">
+              <Button variant="secondary" size="sm">
+                Skip / Pause / Extra
+              </Button>
+            </Link>
+          )}
           {pendingAmount > 0 && (
             <Link to="/account/pay">
               <Button size="sm">Pay Balance (₹{pendingAmount.toLocaleString('en-IN')})</Button>
@@ -57,10 +63,12 @@ export default function CustomerHome() {
         <div className="rounded-xl border border-stone-200 bg-white p-4">
           <div className="flex items-center justify-between text-xs font-medium text-stone-500">
             <span>Membership</span>
-            <Badge status={customer.membershipStatus} />
+            <Badge status={customer.membershipStatus === 'pending_payment' && pendingAmount === 0 ? 'active' : customer.membershipStatus} />
           </div>
-          <p className="mt-2 text-base font-bold text-stone-900">{plan?.name || 'Custom Plan'}</p>
-          <p className="mt-1 text-xs text-stone-500">Valid until {customer.endDate}</p>
+          <p className="mt-2 text-base font-bold text-stone-900">{plan?.name || 'No Plan Selected'}</p>
+          <p className="mt-1 text-xs text-stone-500">
+            {customer.endDate ? `Valid until ${customer.endDate}` : 'Select a plan to begin'}
+          </p>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4">

@@ -64,7 +64,6 @@ router.post(
       name,
       mobile,
       email,
-      password: 'Test@123',
       role: 'customer',
     })
     const customer = await Customer.create({

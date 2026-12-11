@@ -11,16 +11,8 @@ import {
 } from 'recharts'
 import { AlertCircle, ArrowRight, IndianRupee, Truck, Users, Utensils } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
+import EmptyState from '../../components/ui/EmptyState'
 import useErp from '../../hooks/useErp'
-
-const MONTHLY_REVENUE_SERIES = [
-  { month: 'Jul', collected: 54000, pending: 4200 },
-  { month: 'Aug', collected: 61500, pending: 3800 },
-  { month: 'Sep', collected: 68000, pending: 5100 },
-  { month: 'Oct', collected: 74200, pending: 4600 },
-  { month: 'Nov', collected: 81900, pending: 3900 },
-  { month: 'Dec', collected: 89400, pending: 6200 },
-]
 
 export default function AdminDashboard() {
   const { customers, requests, deliveries, payments, today, getDailyMealSheet } = useErp()
@@ -37,9 +29,53 @@ export default function AdminDashboard() {
   const todayDeliveries = deliveries.filter((d) => d.date === today)
   const deliveredToday = todayDeliveries.filter((d) => d.status === 'delivered').length
 
+  const monthlyRevenueSeries = useMemo(() => {
+    const byMonth = {}
+
+    payments.forEach((p) => {
+      const monthKey = (p.createdAt || today).slice(0, 7)
+      if (!byMonth[monthKey]) {
+        byMonth[monthKey] = { monthKey, collected: 0, pending: 0 }
+      }
+      if (p.status === 'verified') {
+        byMonth[monthKey].collected += Number(p.amount) || 0
+      } else if (p.status === 'pending') {
+        byMonth[monthKey].pending += Number(p.amount) || 0
+      }
+    })
+
+    customers.forEach((c) => {
+      const due = Math.max(0, (Number(c.monthlyCharges) || 0) - (Number(c.paidAmount) || 0))
+      if (due > 0) {
+        const monthKey = (c.startDate || c.joinedAt || today).slice(0, 7)
+        if (!byMonth[monthKey]) {
+          byMonth[monthKey] = { monthKey, collected: 0, pending: 0 }
+        }
+        byMonth[monthKey].pending += due
+      }
+    })
+
+    return Object.values(byMonth)
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      .slice(-6)
+      .map((item) => {
+        const [year, month] = item.monthKey.split('-')
+        const label = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString('en-IN', {
+          month: 'short',
+          year: '2-digit',
+        })
+        return {
+          month: label,
+          collected: item.collected,
+          pending: item.pending,
+        }
+      })
+  }, [payments, customers, today])
+
   const zoneData = useMemo(() => {
     const counts = {}
     customers.forEach((c) => {
+      if (!c.area) return
       counts[c.area] = (counts[c.area] || 0) + 1
     })
     return Object.entries(counts)
@@ -134,39 +170,53 @@ export default function AdminDashboard() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold text-stone-900">Monthly Revenue &amp; Pending (₹)</h2>
-              <p className="text-xs text-stone-500">Collected UPI &amp; cash vs pending dues</p>
+              <p className="text-xs text-stone-500">Live verified UPI &amp; cash collections vs pending dues</p>
             </div>
           </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={MONTHLY_REVENUE_SERIES}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="collected" name="Collected (₹)" fill="#25744a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="pending" name="Pending (₹)" fill="#d97706" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {monthlyRevenueSeries.length === 0 ? (
+            <EmptyState
+              title="No revenue or billing data yet"
+              description="Verified UPI/cash payments and customer subscription dues will appear here automatically."
+            />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyRevenueSeries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="collected" name="Collected (₹)" fill="#25744a" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="pending" name="Pending (₹)" fill="#d97706" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-5 lg:col-span-5">
           <div className="mb-4">
             <h2 className="text-sm font-bold text-stone-900">Top Nagpur Zones</h2>
-            <p className="text-xs text-stone-500">Active subscribers by Nagpur locality</p>
+            <p className="text-xs text-stone-500">Subscribers by Nagpur locality</p>
           </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={zoneData} layout="vertical" margin={{ left: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
-                <YAxis dataKey="area" type="category" width={95} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="count" name="Customers" fill="#2f8f5b" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {zoneData.length === 0 ? (
+            <EmptyState
+              title="No subscriber zones yet"
+              description="Customer distribution across Nagpur localities will appear once subscribers join."
+            />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={zoneData} layout="vertical" margin={{ left: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
+                  <YAxis dataKey="area" type="category" width={95} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Customers" fill="#2f8f5b" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
       </div>
 

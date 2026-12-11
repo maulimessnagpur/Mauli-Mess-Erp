@@ -70,3 +70,52 @@ export async function searchNagpurNominatim(query) {
     lng: Number(item.lon),
   }))
 }
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const R = 6371
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+export function findNearestNagpurZone(lat, lng) {
+  let best = NAGPUR_ZONES[0]
+  let bestDist = Infinity
+  for (const zone of NAGPUR_ZONES) {
+    const d = haversineKm(lat, lng, zone.lat, zone.lng)
+    if (d < bestDist) {
+      bestDist = d
+      best = zone
+    }
+  }
+  return { zone: best, distanceKm: bestDist }
+}
+
+export async function reverseGeocodeNagpur(lat, lng) {
+  const { zone, distanceKm } = findNearestNagpurZone(lat, lng)
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+      lat
+    )}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) throw new Error('Reverse geocode failed')
+    const data = await res.json()
+    return {
+      address: data.display_name || `${zone.name}, Nagpur ${zone.pincode}`,
+      zone,
+      distanceKm,
+    }
+  } catch {
+    return {
+      address: `${zone.name}, Nagpur ${zone.pincode}`,
+      zone,
+      distanceKm,
+    }
+  }
+}

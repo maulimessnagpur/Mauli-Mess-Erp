@@ -14,6 +14,7 @@ import {
 } from 'recharts'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import EmptyState from '../../components/ui/EmptyState'
 import Select from '../../components/ui/Select'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
@@ -113,6 +114,12 @@ export default function AdminReports() {
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="rounded-xl border border-stone-200 bg-white p-5 lg:col-span-6">
             <h2 className="mb-4 text-sm font-bold text-stone-900">Membership Status Breakdown</h2>
+            {customers.length === 0 ? (
+              <EmptyState
+                title="No subscribers yet"
+                description="Active, paused, and expired membership ratios will appear here once customers register."
+              />
+            ) : (
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -125,6 +132,7 @@ export default function AdminReports() {
                 </PieChart>
               </ResponsiveContainer>
             </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-white p-5 lg:col-span-6">
@@ -173,7 +181,13 @@ export default function AdminReports() {
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5">
             <h2 className="text-base font-bold text-stone-900">Customer Complaints</h2>
-            {complaints.map((cmp) => (
+            {complaints.length === 0 ? (
+              <EmptyState
+                title="No customer complaints"
+                description="Any service or delivery issues reported by subscribers will appear here."
+              />
+            ) : (
+            complaints.map((cmp) => (
               <div key={cmp.id} className="space-y-2 rounded-lg border border-stone-200 p-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-stone-900">{cmp.subject}</span>
@@ -216,12 +230,19 @@ export default function AdminReports() {
                   Save Response
                 </Button>
               </div>
-            ))}
+            ))
+            )}
           </div>
 
           <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5">
             <h2 className="text-base font-bold text-stone-900">Recent Meal Feedback</h2>
-            {feedback.map((fb) => (
+            {feedback.length === 0 ? (
+              <EmptyState
+                title="No meal feedback yet"
+                description="Ratings and comments submitted by customers will appear here."
+              />
+            ) : (
+            feedback.map((fb) => (
               <div key={fb.id} className="rounded-lg border border-stone-200 p-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-stone-900">{fb.customerName}</span>
@@ -230,7 +251,8 @@ export default function AdminReports() {
                 <p className="mt-1 capitalize text-brand-700">{fb.category.replace(/_/g, ' ')}</p>
                 <p className="mt-1 text-sm text-stone-700">{fb.comment}</p>
               </div>
-            ))}
+            ))
+            )}
           </div>
         </div>
       )}

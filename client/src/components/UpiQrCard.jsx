@@ -39,7 +39,7 @@ function buildMatrix(seedText, size = 21) {
   return { size, cells }
 }
 
-export default function UpiQrCard({ upiId, merchantName = 'Mauli Mess Nagpur', amount, qrImageUrl = null }) {
+export default function UpiQrCard({ upiId, merchantName = 'Mauli Mess Nagpur', amount, qrImageUrl = null, bankDetails = null }) {
   const [copied, setCopied] = useState(false)
 
   const upiLink = useMemo(() => {
@@ -74,9 +74,17 @@ export default function UpiQrCard({ upiId, merchantName = 'Mauli Mess Nagpur', a
         </span>
         <p className="mt-1 text-sm font-medium text-stone-900">{merchantName}</p>
 
-        <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+        <div className="mt-4 inline-flex items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-white p-2 shadow-xs">
           {qrImageUrl ? (
-            <img src={qrImageUrl} alt="Mauli Mess UPI QR" className="h-44 w-44 rounded-lg object-contain" />
+            <img
+              src={
+                qrImageUrl.startsWith('/uploads/')
+                  ? `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '')}${qrImageUrl}`
+                  : qrImageUrl
+              }
+              alt="Mauli Mess UPI QR"
+              className="block max-h-72 w-auto max-w-[240px] rounded-lg object-contain"
+            />
           ) : (
             <svg
               viewBox={`0 0 ${matrix.size} ${matrix.size}`}
@@ -123,6 +131,39 @@ export default function UpiQrCard({ upiId, merchantName = 'Mauli Mess Nagpur', a
           Open in GPay / PhonePe / Paytm
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
+
+        {bankDetails?.bankAccountNumber && (
+          <div className="mt-4 w-full rounded-lg border border-stone-200 bg-[#faf8f4] p-3 text-left text-xs">
+            <div className="font-semibold text-stone-800">Direct Bank Transfer (NEFT / IMPS)</div>
+            <div className="mt-1 space-y-0.5 text-stone-600">
+              {bankDetails.bankAccountHolder && (
+                <div>
+                  <span className="text-stone-400">A/C Name:</span>{' '}
+                  <span className="font-medium text-stone-800">{bankDetails.bankAccountHolder}</span>
+                </div>
+              )}
+              {bankDetails.bankName && (
+                <div>
+                  <span className="text-stone-400">Bank:</span>{' '}
+                  <span className="font-medium text-stone-800">
+                    {bankDetails.bankName}
+                    {bankDetails.bankBranch ? ` (${bankDetails.bankBranch})` : ''}
+                  </span>
+                </div>
+              )}
+              <div>
+                <span className="text-stone-400">A/C No:</span>{' '}
+                <code className="font-mono font-semibold text-stone-900">{bankDetails.bankAccountNumber}</code>
+              </div>
+              {bankDetails.bankIfsc && (
+                <div>
+                  <span className="text-stone-400">IFSC:</span>{' '}
+                  <code className="font-mono font-semibold text-stone-900">{bankDetails.bankIfsc}</code>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
