@@ -11,6 +11,7 @@ import {
 import Button from './ui/Button'
 import Input from './ui/Input'
 import Select from './ui/Select'
+import useErp from '../hooks/useErp'
 
 export default function NagpurMapPicker({
   area,
@@ -20,7 +21,9 @@ export default function NagpurMapPicker({
   onSelectLocation,
   compact = false,
 }) {
-  const activeZone = NAGPUR_ZONES.find((z) => z.name === area) || NAGPUR_ZONES[0]
+  const { activeDeliveryZones } = useErp()
+  const zonesList = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const activeZone = zonesList.find((z) => z.name === area) || zonesList[0]
   const currentLat = lat ?? activeZone.lat
   const currentLng = lng ?? activeZone.lng
 
@@ -32,7 +35,7 @@ export default function NagpurMapPicker({
   const [searchError, setSearchError] = useState('')
 
   const handleZoneChange = (zoneName) => {
-    const zone = NAGPUR_ZONES.find((z) => z.name === zoneName)
+    const zone = zonesList.find((z) => z.name === zoneName)
     if (!zone) return
     setLocationNote('')
     onSelectLocation({
@@ -150,7 +153,7 @@ export default function NagpurMapPicker({
         label="Nagpur Delivery Zone"
         value={activeZone.name}
         onChange={(e) => handleZoneChange(e.target.value)}
-        options={NAGPUR_ZONES.map((z) => ({
+        options={zonesList.map((z) => ({
           value: z.name,
           label: `${z.name} (${z.hub} · ${z.pincode})`,
         }))}

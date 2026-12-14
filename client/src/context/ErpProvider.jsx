@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ErpContext } from './erpContext'
 import { erpApi } from '../api/erp.api'
+import { NAGPUR_ZONES } from '../data/nagpurZones'
 import useAuth from '../hooks/useAuth'
 import useToast from '../hooks/useToast'
 
@@ -87,8 +88,67 @@ const INITIAL_PLANS = [
   },
 ]
 
+const DEFAULT_DELIVERY_ZONES = NAGPUR_ZONES.map((z) => ({
+  ...z,
+  available: z.available !== false,
+}))
+
+function normalizeDeliveryZones(rawZones) {
+  let list = rawZones
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list)
+    } catch {
+      list = null
+    }
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    return DEFAULT_DELIVERY_ZONES
+  }
+  return list
+    .map((item, idx) => {
+      if (typeof item === 'string') {
+        const matched = DEFAULT_DELIVERY_ZONES.find(
+          (z) => z.name.toLowerCase() === item.trim().toLowerCase()
+        )
+        return (
+          matched || {
+            id: `zone-${idx}-${item.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+            name: item.trim(),
+            hub: 'Nagpur',
+            pincode: '440010',
+            lat: 21.1458,
+            lng: 79.0882,
+            etaLunch: '12:45 PM',
+            etaDinner: '8:15 PM',
+            rider: 'Assigned Rider',
+            available: true,
+          }
+        )
+      }
+      return {
+        id: item.id || `zone-${idx}-${String(item.name || 'area').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name: String(item.name || '').trim(),
+        hub: String(item.hub || 'Nagpur').trim(),
+        pincode: String(item.pincode || '440010').trim(),
+        lat: Number(item.lat ?? 21.1458),
+        lng: Number(item.lng ?? 79.0882),
+        etaLunch: String(item.etaLunch || '12:45 PM').trim(),
+        etaDinner: String(item.etaDinner || '8:15 PM').trim(),
+        rider: String(item.rider || 'Assigned Rider').trim(),
+        available: item.available !== false,
+      }
+    })
+    .filter((z) => z.name)
+}
+
 const INITIAL_SETTINGS = {
   messName: 'Mauli Mess, Nagpur',
+  kitchenHubLabel: 'Dharampeth, Nagpur',
+  kitchenAddress: 'Khare Town, Near Shankar Nagar Square, Dharampeth, Nagpur, Maharashtra 440010',
+  kitchenLat: 21.1458,
+  kitchenLng: 79.0882,
+  deliveryZones: DEFAULT_DELIVERY_ZONES,
   upiId: '',
   upiMerchantName: 'Mauli Mess Nagpur',
   upiQrLabel: 'Official Mauli Mess UPI QR',
@@ -174,7 +234,7 @@ function loadState() {
 }
 
 export default function ErpProvider({ children }) {
-  const { isLoggedIn, user } = useAuth()
+  const { isLoggedIn, user, loading: authLoading } = useAuth()
   const { error: toastError, success: toastSuccess } = useToast()
   const [state, setState] = useState(loadState)
   const [isOnline, setIsOnline] = useState(() =>
@@ -233,8 +293,32 @@ export default function ErpProvider({ children }) {
     }
   }, [state])
 
+  useEffect(() => {
+    let cancelled = false
+    erpApi
+      .getSettings()
+      .then((remoteSettings) => {
+        if (cancelled || !remoteSettings) return
+        setState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            ...remoteSettings,
+            deliveryZones: normalizeDeliveryZones(
+              remoteSettings.deliveryZones ?? prev.settings.deliveryZones
+            ),
+          },
+        }))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   // Hydrate ERP state from MongoDB whenever user logs in or retries connection
   useEffect(() => {
+    if (authLoading) return
     if (!isLoggedIn || !user) {
       setIsBootstrapping(false)
       setHasBootstrapped(false)
@@ -267,7 +351,7 @@ export default function ErpProvider({ children }) {
           return {
             ...prev,
             ...(Array.isArray(remote.plans) && remote.plans.length > 0 ? { plans: remote.plans } : {}),
-            ...(remote.settings ? { settings: { ...prev.settings, ...remote.settings } } : {}),
+            ...(remote.settings ? { settings: { ...prev.settings, ...remote.settings, deliveryZones: normalizeDeliveryZones(remote.settings.deliveryZones ?? prev.settings.deliveryZones) } } : {}),
             customers: mergedCustomers,
             ...(Array.isArray(remote.payments) && remote.payments.length > 0 ? { payments: remote.payments } : {}),
             ...(Array.isArray(remote.requests) && remote.requests.length > 0 ? { requests: remote.requests } : {}),
@@ -303,7 +387,7 @@ export default function ErpProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [isLoggedIn, user, syncTrigger, toastSuccess])
+  }, [authLoading, isLoggedIn, user, syncTrigger, toastSuccess])
 
   const buildNewCustomerRecord = useCallback((user) => {
     const today = toIsoDate(0)
@@ -1239,9 +1323,21 @@ export default function ErpProvider({ children }) {
     }))
   }, [state.staff])
 
+  const deliveryZones = useMemo(
+    () => normalizeDeliveryZones(state.settings?.deliveryZones),
+    [state.settings?.deliveryZones]
+  )
+
+  const activeDeliveryZones = useMemo(
+    () => deliveryZones.filter((z) => z.available !== false),
+    [deliveryZones]
+  )
+
   const value = useMemo(
     () => ({
       ...state,
+      deliveryZones,
+      activeDeliveryZones,
       today: toIsoDate(0),
       isOnline,
       serverStatus,
@@ -1275,6 +1371,8 @@ export default function ErpProvider({ children }) {
     }),
     [
       state,
+      deliveryZones,
+      activeDeliveryZones,
       isOnline,
       serverStatus,
       syncError,

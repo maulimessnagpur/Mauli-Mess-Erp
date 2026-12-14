@@ -36,10 +36,28 @@ api.interceptors.response.use(
     window.dispatchEvent(new CustomEvent('mauli:network-ok'))
     return response
   },
-  (error) => {
-    if (error.response?.status === 401 && !window.location.pathname.startsWith('/login')) {
-      window.location.href = '/login'
-      return Promise.reject(error)
+  async (error) => {
+    const originalRequest = error.config
+
+    // If a request got 401 before Clerk finished attaching the session token, retry once with a fresh token
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retriedAuth &&
+      typeof tokenGetter === 'function'
+    ) {
+      originalRequest._retriedAuth = true
+      try {
+        await new Promise((r) => setTimeout(r, 250))
+        const freshToken = await tokenGetter()
+        if (freshToken) {
+          originalRequest.headers = originalRequest.headers || {}
+          originalRequest.headers.Authorization = `Bearer ${freshToken}`
+          return api(originalRequest)
+        }
+      } catch {
+        // Fall through to standard error handling
+      }
     }
 
     const isOffline =
@@ -67,6 +85,8 @@ api.interceptors.response.use(
           detail: { isOffline, message: friendlyMessage },
         })
       )
+    } else if (error.response?.status === 429) {
+      error.userMessage = 'Too many requests in a short time. Please wait a few seconds and click Reconnect.'
     } else {
       error.userMessage =
         error.response?.data?.message || error.message || 'Request failed. Please try again.'

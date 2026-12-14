@@ -70,7 +70,7 @@ export default function About() {
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
             <MapPin className="h-4 w-4 text-brand-700" />
-            Khare Town, Dharampeth, Nagpur 440010
+            {settings.kitchenAddress || 'Khare Town, Dharampeth, Nagpur 440010'}
           </div>
           <p className="text-xs text-stone-600">
             Phone: {settings.supportPhone} · Mon–Sun Kitchen Dispatch

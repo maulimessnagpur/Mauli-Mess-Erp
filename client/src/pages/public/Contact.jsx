@@ -145,7 +145,7 @@ export default function Contact() {
               <div className="text-sm">
                 <div className="font-semibold text-stone-900">Central Kitchen</div>
                 <p className="text-stone-600">
-                  Khare Town, Near Shankar Nagar Square, Dharampeth, Nagpur, Maharashtra 440010
+                  {settings.kitchenAddress || 'Khare Town, Near Shankar Nagar Square, Dharampeth, Nagpur, Maharashtra 440010'}
                 </p>
               </div>
             </div>

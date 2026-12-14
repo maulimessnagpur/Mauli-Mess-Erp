@@ -401,7 +401,7 @@ export default function PublicLayout() {
             <footer className="border-t border-[#e7e2da] bg-white">
                 <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 pb-20 pt-6 text-xs text-stone-600 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-16">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-stone-900">Mauli Mess · Dharampeth, Nagpur</span>
+                        <span className="font-semibold text-stone-900">Mauli Mess · {settings.kitchenHubLabel || 'Dharampeth, Nagpur'}</span>
                         <span className="text-stone-300">|</span>
                         <span>100% Pure Veg Lunch &amp; Dinner Tiffin Service across 22 Nagpur Zones</span>
                     </div>

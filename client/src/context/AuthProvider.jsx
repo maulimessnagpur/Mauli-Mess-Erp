@@ -21,7 +21,18 @@ export default function AuthProvider({ children }) {
   const { isLoaded: authLoaded, isSignedIn, getToken, signOut } = useClerkAuth()
   const { isLoaded: userLoaded, user: clerkUser } = useClerkUser()
   const [dbUser, setDbUser] = useState(null)
+  const [tokenReady, setTokenReady] = useState(false)
   const syncedClerkIdRef = useRef(null)
+  const authStateRef = useRef({ isSignedIn: false, getToken: null })
+  authStateRef.current = { isSignedIn: Boolean(isSignedIn), getToken }
+
+  // Register token getter synchronously so child effects never fire unauthenticated API calls
+  setAuthTokenGetter(async () => {
+    const { isSignedIn: signedIn, getToken: fetchToken } = authStateRef.current
+    if (!signedIn || typeof fetchToken !== 'function') return null
+    return fetchToken()
+  })
+
   const [roleOverride, setRoleOverride] = useState(() => {
     try {
       return sessionStorage.getItem(ROLE_OVERRIDE_KEY) || ''
@@ -30,35 +41,34 @@ export default function AuthProvider({ children }) {
     }
   })
 
-  useEffect(() => {
-    setAuthTokenGetter(async () => {
-      if (!isSignedIn) return null
-      return getToken()
-    })
-    return () => setAuthTokenGetter(null)
-  }, [getToken, isSignedIn])
-
   // Automatically sync & persist authenticated Clerk user in MongoDB on login
   useEffect(() => {
     if (!authLoaded || !userLoaded) return
     if (!isSignedIn || !clerkUser) {
       syncedClerkIdRef.current = null
       setDbUser(null)
+      setTokenReady(true)
       return
     }
-    if (syncedClerkIdRef.current === clerkUser.id) return
+    if (syncedClerkIdRef.current === clerkUser.id) {
+      setTokenReady(true)
+      return
+    }
 
     let cancelled = false
     const syncUserToDatabase = async () => {
       try {
         const token = await getToken()
-        if (!token || cancelled) return
+        if (cancelled) return
+        setTokenReady(true)
+        if (!token) return
         const profile = await getMe()
         if (!cancelled && profile) {
           syncedClerkIdRef.current = clerkUser.id
           setDbUser(profile)
         }
       } catch (err) {
+        if (!cancelled) setTokenReady(true)
         console.warn('[AuthProvider] Could not sync user to database:', err?.response?.data?.message || err.message)
       }
     }
@@ -151,12 +161,14 @@ export default function AuthProvider({ children }) {
     [user]
   )
 
+  const loading = !authLoaded || !userLoaded || (Boolean(isSignedIn) && !tokenReady)
+
   const value = useMemo(
     () => ({
       user,
       dbUser,
       refreshDbUser,
-      loading: !authLoaded || !userLoaded,
+      loading,
       isLoggedIn: Boolean(user),
       logout,
       can,
@@ -164,7 +176,7 @@ export default function AuthProvider({ children }) {
       allowedRoles,
       baseRole,
     }),
-    [user, dbUser, refreshDbUser, authLoaded, userLoaded, logout, can, switchRole, allowedRoles, baseRole]
+    [user, dbUser, refreshDbUser, loading, logout, can, switchRole, allowedRoles, baseRole]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
