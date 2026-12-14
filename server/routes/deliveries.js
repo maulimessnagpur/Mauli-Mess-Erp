@@ -85,22 +85,41 @@ router.patch(
   })
 )
 
+const VALID_DELIVERY_STATUSES = ['pending', 'out_for_delivery', 'delivered', 'not_delivered']
+
 router.patch(
   '/:id/status',
   authenticate,
   authorize('super_admin', 'admin', 'manager', 'delivery'),
   asyncHandler(async (req, res) => {
     const { status, note = '' } = req.body
-    const doc = await Delivery.findByIdAndUpdate(
-      req.params.id,
-      {
-        status,
-        note,
-        ...(status === 'delivered' ? { deliveredAt: new Date() } : {}),
-      },
-      { new: true }
-    )
+    if (!VALID_DELIVERY_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid delivery status' })
+    }
+
+    const doc = await Delivery.findById(req.params.id)
     if (!doc) return res.status(404).json({ success: false, message: 'Delivery not found' })
+
+    if (req.user.role === 'delivery') {
+      const assignedById = doc.assignedTo && String(doc.assignedTo) === String(req.user._id)
+      const assignedByName =
+        doc.riderName &&
+        req.user.name &&
+        doc.riderName.toLowerCase().trim() === req.user.name.toLowerCase().trim()
+      if (!assignedById && !assignedByName) {
+        return res.status(403).json({
+          success: false,
+          message: 'You can only update deliveries assigned to you',
+        })
+      }
+    }
+
+    doc.status = status
+    doc.note = note
+    if (status === 'delivered') {
+      doc.deliveredAt = new Date()
+    }
+    await doc.save()
     res.json({ success: true, data: doc })
   })
 )

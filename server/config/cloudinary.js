@@ -1,10 +1,15 @@
 import { v2 as cloudinary } from 'cloudinary'
 
+function isRealEnvValue(val) {
+  const s = String(val || '').trim()
+  return Boolean(s && !s.startsWith('your_') && !s.includes('placeholder'))
+}
+
 export function isCloudinaryConfigured() {
-  return Boolean(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
+  return (
+    isRealEnvValue(process.env.CLOUDINARY_CLOUD_NAME) &&
+    isRealEnvValue(process.env.CLOUDINARY_API_KEY) &&
+    isRealEnvValue(process.env.CLOUDINARY_API_SECRET)
   )
 }
 

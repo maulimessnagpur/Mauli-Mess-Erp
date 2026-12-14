@@ -45,8 +45,15 @@ router.post(
     } = req.body
 
     const userUpdates = { lastLogin: new Date() }
-    if (name) userUpdates.name = name
-    if (mobile) userUpdates.mobile = mobile
+    if (name) userUpdates.name = String(name).trim()
+    if (mobile && String(mobile).trim()) {
+      const cleanMobile = String(mobile).replace(/^\+91/, '').trim()
+      const conflict = await User.findOne({ mobile: cleanMobile, _id: { $ne: req.user._id } }).lean()
+      if (conflict) {
+        return res.status(409).json({ success: false, message: 'Mobile number is already linked to another account' })
+      }
+      userUpdates.mobile = cleanMobile
+    }
     userUpdates.locations = [{ area, address: address || `${area}, Nagpur`, latitude: lat, longitude: lng, isDefault: true }]
 
     const user = await User.findByIdAndUpdate(req.user._id, userUpdates, { new: true })

@@ -12,6 +12,13 @@ export const errorMiddleware = (err, req, res, _next) => {
     })
   }
 
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ${err.path || 'identifier'} format`,
+    })
+  }
+
   if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors).map((e) => e.message)
     return res.status(400).json({
@@ -20,9 +27,21 @@ export const errorMiddleware = (err, req, res, _next) => {
     })
   }
 
-  const status = err.statusCode || 500
+  if (err.name === 'MulterError') {
+    return res.status(400).json({
+      success: false,
+      message: err.message || 'File upload error',
+    })
+  }
+
+  const status = err.statusCode || err.status || 500
+  const message =
+    status >= 500 && process.env.NODE_ENV === 'production'
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error'
+
   return res.status(status).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
   })
 }

@@ -72,7 +72,7 @@ app.use(helmet({
 // CORS configuration
 app.use(cors({
   origin: process.env.NODE_ENV === 'production'
-    ? [process.env.CLIENT_URL, 'https://yourdomain.com', 'https://www.yourdomain.com'].filter(Boolean)
+    ? [process.env.CLIENT_URL].filter(Boolean)
     : ['http://localhost:5173', 'http://localhost:5174'],
   credentials: true
 }))

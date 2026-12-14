@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import Button from '../../components/ui/Button'
+import useErp from '../../hooks/useErp'
 
 const FAQ_ITEMS = [
   {
@@ -49,6 +50,8 @@ const FAQ_ITEMS = [
 const CATEGORIES = ['All', 'Meals & Plans', 'Nagpur Delivery', 'Skip & Pause', 'UPI Payments']
 
 export default function FAQ() {
+  const { settings } = useErp()
+  const kitchenShort = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [openIndex, setOpenIndex] = useState(0)

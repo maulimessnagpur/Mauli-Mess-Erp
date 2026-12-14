@@ -1,4 +1,5 @@
 import express from 'express'
+import { getAuth } from '@clerk/express'
 import Setting, { bulkSetSettings, defaultSettings } from '../models/Setting.js'
 import { uploadQr } from '../middleware/upload.js'
 import { isCloudinaryConfigured, uploadBufferToCloudinary } from '../config/cloudinary.js'
@@ -37,11 +38,19 @@ const isOwnerOnlyKey = (key) =>
 
 router.get(
   '/',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const isAuthenticated = Boolean(getAuth(req)?.userId)
     const docs = await Setting.find().lean()
     const map = { ...defaultSettings }
     for (const d of docs) {
       map[d.key] = d.value
+    }
+    if (!isAuthenticated) {
+      for (const key of Object.keys(map)) {
+        if (isOwnerOnlyKey(key)) {
+          delete map[key]
+        }
+      }
     }
     res.json({ success: true, data: map })
   })

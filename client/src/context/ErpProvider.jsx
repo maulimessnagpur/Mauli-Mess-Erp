@@ -336,18 +336,8 @@ export default function ErpProvider({ children }) {
         setAuthSyncError('')
         setSyncError('')
         setState((prev) => {
-          const mergedCustomers = Array.isArray(remote.customers) && remote.customers.length > 0
-            ? [
-                ...remote.customers,
-                ...prev.customers.filter(
-                  (localC) =>
-                    !remote.customers.some(
-                      (rc) =>
-                        rc.id === localC.id ||
-                        (rc.email && localC.email && rc.email.toLowerCase() === localC.email.toLowerCase())
-                    )
-                ),
-              ]
+          const mergedCustomers = Array.isArray(remote.customers)
+            ? remote.customers
             : prev.customers
 
           return {
@@ -355,12 +345,13 @@ export default function ErpProvider({ children }) {
             ...(Array.isArray(remote.plans) && remote.plans.length > 0 ? { plans: remote.plans } : {}),
             ...(remote.settings ? { settings: { ...prev.settings, ...remote.settings, deliveryZones: normalizeDeliveryZones(remote.settings.deliveryZones ?? prev.settings.deliveryZones) } } : {}),
             customers: mergedCustomers,
-            ...(Array.isArray(remote.payments) && remote.payments.length > 0 ? { payments: remote.payments } : {}),
-            ...(Array.isArray(remote.requests) && remote.requests.length > 0 ? { requests: remote.requests } : {}),
-            ...(Array.isArray(remote.deliveries) && remote.deliveries.length > 0 ? { deliveries: remote.deliveries } : {}),
-            ...(Array.isArray(remote.feedback) && remote.feedback.length > 0 ? { feedback: remote.feedback } : {}),
-            ...(Array.isArray(remote.complaints) && remote.complaints.length > 0 ? { complaints: remote.complaints } : {}),
-            ...(Array.isArray(remote.staff) && remote.staff.length > 0 ? { staff: remote.staff } : {}),
+            ...(Array.isArray(remote.payments) ? { payments: remote.payments } : {}),
+            ...(Array.isArray(remote.requests) ? { requests: remote.requests } : {}),
+            ...(Array.isArray(remote.deliveries) ? { deliveries: remote.deliveries } : {}),
+            ...(Array.isArray(remote.feedback) ? { feedback: remote.feedback } : {}),
+            ...(Array.isArray(remote.complaints) ? { complaints: remote.complaints } : {}),
+            ...(Array.isArray(remote.staff) ? { staff: remote.staff } : {}),
+            ...(Array.isArray(remote.notifications) ? { notifications: remote.notifications } : {}),
           }
         })
         if (syncTrigger > 0) {
@@ -634,6 +625,15 @@ export default function ErpProvider({ children }) {
           ...newReq,
           customer,
         })
+        .then((res) => {
+          const dbId = res?.data?._id ? String(res.data._id) : null
+          if (dbId) {
+            setState((prev) => ({
+              ...prev,
+              requests: prev.requests.map((r) => (r.id === newReq.id ? { ...r, id: dbId } : r)),
+            }))
+          }
+        })
         .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
       setState((prev) => ({
         ...prev,
@@ -677,6 +677,7 @@ export default function ErpProvider({ children }) {
     if (targetReq) {
       void erpApi
         .dispatchErpAction('DECIDE_REQUEST', {
+          requestId: targetReq.id,
           customer: targetCust,
           type: targetReq.type,
           slot: targetReq.slot,
@@ -689,13 +690,15 @@ export default function ErpProvider({ children }) {
     setState((prev) => {
       const req = prev.requests.find((r) => r.id === requestId)
       if (!req) return prev
+      const todayStr = toIsoDate(0)
 
       let nextCustomers = prev.customers
       if (status === 'approved') {
         nextCustomers = prev.customers.map((c) => {
           if (c.id !== req.customerId) return c
           if (req.type === 'pause') {
-            return { ...c, membershipStatus: 'paused' }
+            const isPauseActiveToday = todayStr >= req.startDate && todayStr <= (req.endDate || req.startDate)
+            return isPauseActiveToday ? { ...c, membershipStatus: 'paused' } : c
           }
           if (req.type === 'skip') {
             if (prev.settings.skipDayPolicy === 'extend_end_date') {
@@ -856,6 +859,19 @@ export default function ErpProvider({ children }) {
     [state.customers, state.requests]
   )
 
+  const generateTodayDeliveries = useCallback(async (dateStr) => {
+    const targetDate = dateStr || toIsoDate(0)
+    const created = await erpApi.generateDeliveries(targetDate)
+    const remote = await erpApi.bootstrapErp().catch(() => null)
+    if (remote && Array.isArray(remote.deliveries)) {
+      setState((prev) => ({
+        ...prev,
+        deliveries: remote.deliveries,
+      }))
+    }
+    return Array.isArray(created) ? created : []
+  }, [])
+
   const assignRiderToDelivery = useCallback((deliveryId, rider) => {
     const target = state.deliveries.find((d) => d.id === deliveryId)
     const cust = target ? state.customers.find((c) => c.id === target.customerId) : null
@@ -913,7 +929,7 @@ export default function ErpProvider({ children }) {
           : prev.notifications,
       }
     })
-  }, [state.deliveries, state.customers])
+  }, [state.complaints, state.customers, toastError])
 
   const submitPaymentProof = useCallback(
     ({ customerId, amount, utr, screenshot = null, note = '' }) => {
@@ -976,27 +992,32 @@ export default function ErpProvider({ children }) {
           status: 'pending',
           notes: note.trim() || 'Submitted via customer UPI QR portal',
         })
-        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
-
-      void erpApi
-        .notifyPaymentSubmitted({
-          customerName: customer.name,
-          customerEmail: customer.email,
-          customerPhone: customer.mobile,
-          deliveryAddress: [customer.address, customer.area].filter(Boolean).join(', ') || 'Nagpur',
-          planName: plan?.name || 'Mauli Mess Tiffin Plan',
-          mealSlots: Array.isArray(plan?.slots)
-            ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
-            : 'Lunch + Dinner',
-          amountPaid: Number(amount),
-          utrNumber: cleanUtr,
-          proofUrl,
+        .then(() =>
+          erpApi.notifyPaymentSubmitted({
+            customerName: customer.name,
+            customerEmail: customer.email,
+            customerPhone: customer.mobile,
+            deliveryAddress: [customer.address, customer.area].filter(Boolean).join(', ') || 'Nagpur',
+            planName: plan?.name || 'Mauli Mess Tiffin Plan',
+            mealSlots: Array.isArray(plan?.slots)
+              ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
+              : 'Lunch + Dinner',
+            amountPaid: Number(amount),
+            utrNumber: cleanUtr,
+            proofUrl,
+          })
+        )
+        .then((res) => {
+          const emailErr = res?.ownerEmail?.error || res?.customerEmail?.error
+          if (emailErr) {
+            toastError(`Payment saved, but email notification failed: ${emailErr}`)
+          }
         })
-        .catch(() => {})
+        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
 
       return newPayment
     },
-    [state.customers, state.payments, state.plans, state.settings.screenshotRequired]
+    [state.customers, state.payments, state.plans, state.settings.screenshotRequired, toastError]
   )
 
   const verifyOrRejectPayment = useCallback((paymentId, status, note = '') => {
@@ -1015,10 +1036,17 @@ export default function ErpProvider({ children }) {
           const nextPaid = (c.paidAmount || 0) + targetPay.amount
           const shouldActivate =
             c.membershipStatus === 'pending_payment' && nextPaid >= (c.monthlyCharges || 0)
+          const targetPlan = prev.plans.find((pl) => pl.id === c.planId)
           return {
             ...c,
             paidAmount: nextPaid,
             membershipStatus: shouldActivate ? 'active' : c.membershipStatus,
+            ...(shouldActivate && targetPlan
+              ? {
+                  lunchQty: targetPlan.slots?.includes('lunch') ? Math.max(1, c.lunchQty || 1) : 0,
+                  dinnerQty: targetPlan.slots?.includes('dinner') ? Math.max(1, c.dinnerQty || 1) : 0,
+                }
+              : {}),
           }
         })
       }
@@ -1052,55 +1080,60 @@ export default function ErpProvider({ children }) {
     })
 
     if (payment && (status === 'verified' || status === 'rejected')) {
-      void erpApi
-        .syncPaymentRecord({
-          customerEmail: customer?.email,
-          customerMobile: customer?.mobile,
-          amount: payment.amount,
-          type: payment.type || 'upi',
-          utr: payment.utr,
-          status,
-          notes: note || payment.note,
-        })
-        .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
-    }
+      const syncPromise = erpApi.syncPaymentRecord({
+        customerEmail: customer?.email,
+        customerMobile: customer?.mobile,
+        amount: payment.amount,
+        type: payment.type || 'upi',
+        utr: payment.utr,
+        status,
+        notes: note || payment.note,
+      })
 
-    if (status === 'verified' && payment && payment.status !== 'verified') {
-      void erpApi
-        .notifyPaymentConfirmed({
-          customerName: customer?.name || payment.customerName || 'Member',
-          customerEmail: customer?.email || '',
-          customerPhone: customer?.mobile || '',
-          deliveryAddress: [customer?.address, customer?.area].filter(Boolean).join(', ') || 'Nagpur',
-          planName: plan?.name || 'Mauli Mess Tiffin Plan',
-          mealSlots: Array.isArray(plan?.slots)
-            ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
-            : 'Lunch + Dinner',
-          durationDays: plan?.durationDays || 30,
-          startDate: customer?.startDate || toIsoDate(0),
-          endDate: customer?.endDate || '',
-          amountPaid: payment.amount,
-          utrNumber: payment.utr,
-        })
-        .then((res) => {
-          const reason = res?.email?.reason || res?.ownerEmail?.reason
-          if (reason === 'smtp_not_configured') {
-            toastError('Payment verified, but emails were not sent: configure SMTP_HOST, SMTP_USER, and SMTP_PASS in server/.env.')
-          } else if (res?.email?.error || res?.ownerEmail?.error) {
-            toastError(`Email delivery error: ${res?.email?.error || res?.ownerEmail?.error}`)
-          }
-        })
-        .catch((err) => {
-          if (err?.userMessage) toastError(err.userMessage)
-        })
+      if (status === 'verified' && payment.status !== 'verified') {
+        const startStr = customer?.startDate || toIsoDate(0)
+        const endStr = customer?.endDate || addDays(startStr, plan?.durationDays || 30)
+        void syncPromise
+          .then(() =>
+            erpApi.notifyPaymentConfirmed({
+              customerName: customer?.name || payment.customerName || 'Member',
+              customerEmail: customer?.email || '',
+              customerPhone: customer?.mobile || '',
+              deliveryAddress: [customer?.address, customer?.area].filter(Boolean).join(', ') || 'Nagpur',
+              planName: plan?.name || 'Mauli Mess Tiffin Plan',
+              mealSlots: Array.isArray(plan?.slots)
+                ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
+                : 'Lunch + Dinner',
+              durationDays: plan?.durationDays || 30,
+              startDate: startStr,
+              endDate: endStr,
+              amountPaid: payment.amount,
+              utrNumber: payment.utr,
+            })
+          )
+          .then((res) => {
+            const reason = res?.email?.reason || res?.ownerEmail?.reason
+            if (reason === 'smtp_not_configured') {
+              toastError('Payment verified, but emails were not sent: configure SMTP_HOST, SMTP_USER, and SMTP_PASS in server/.env.')
+            } else if (res?.email?.error || res?.ownerEmail?.error) {
+              toastError(`Email delivery error: ${res?.email?.error || res?.ownerEmail?.error}`)
+            }
+          })
+          .catch((err) => {
+            if (err?.userMessage) toastError(err.userMessage)
+          })
+      } else {
+        void syncPromise.catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+      }
     }
-  }, [state.payments, state.customers, state.plans])
+  }, [state.payments, state.customers, state.plans, toastError])
 
   const recordOfflinePayment = useCallback(({ customerId, amount, type = 'cash', note = '' }) => {
     const customer = state.customers.find((c) => c.id === customerId)
     if (!customer) throw new Error('Customer not found')
     const amt = Number(amount)
     if (!amt || amt <= 0) throw new Error('Enter a valid positive amount')
+    const plan = state.plans.find((pl) => pl.id === customer.planId)
 
     const newPayment = {
       id: `pay-${Date.now()}`,
@@ -1132,6 +1165,9 @@ export default function ErpProvider({ children }) {
       payments: [newPayment, ...prev.payments],
     }))
 
+    const startStr = customer.startDate || toIsoDate(0)
+    const endStr = customer.endDate || addDays(startStr, plan?.durationDays || 30)
+
     void erpApi
       .syncPaymentRecord({
         customerEmail: customer.email,
@@ -1142,10 +1178,27 @@ export default function ErpProvider({ children }) {
         status: 'verified',
         notes: newPayment.note,
       })
+      .then(() =>
+        erpApi.notifyPaymentConfirmed({
+          customerName: customer.name || 'Member',
+          customerEmail: customer.email || '',
+          customerPhone: customer.mobile || '',
+          deliveryAddress: [customer.address, customer.area].filter(Boolean).join(', ') || 'Nagpur',
+          planName: plan?.name || 'Mauli Mess Tiffin Plan',
+          mealSlots: Array.isArray(plan?.slots)
+            ? plan.slots.map((s) => (s === 'lunch' ? 'Lunch' : 'Dinner')).join(' + ')
+            : 'Lunch + Dinner',
+          durationDays: plan?.durationDays || 30,
+          startDate: startStr,
+          endDate: endStr,
+          amountPaid: amt,
+          utrNumber: newPayment.utr,
+        })
+      )
       .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
 
     return newPayment
-  }, [state.customers])
+  }, [state.customers, state.plans, toastError])
 
   const submitFeedback = useCallback(({ customerId, category, rating, comment }) => {
     const customer = state.customers.find((c) => c.id === customerId)
@@ -1178,7 +1231,18 @@ export default function ErpProvider({ children }) {
       adminResponse: '',
       createdAt: toIsoDate(0),
     }
-    void erpApi.dispatchErpAction('SUBMIT_COMPLAINT', { ...item, customer }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
+    void erpApi
+      .dispatchErpAction('SUBMIT_COMPLAINT', { ...item, customer })
+      .then((res) => {
+        const dbId = res?.data?._id ? String(res.data._id) : null
+        if (dbId) {
+          setState((prev) => ({
+            ...prev,
+            complaints: prev.complaints.map((c) => (c.id === item.id ? { ...c, id: dbId } : c)),
+          }))
+        }
+      })
+      .catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
     setState((prev) => ({
       ...prev,
       complaints: [item, ...prev.complaints],
@@ -1204,6 +1268,7 @@ export default function ErpProvider({ children }) {
     if (targetCmp) {
       void erpApi
         .dispatchErpAction('UPDATE_COMPLAINT', {
+          complaintId: targetCmp.id,
           customer: targetCust,
           subject: targetCmp.subject,
           status,
@@ -1234,7 +1299,7 @@ export default function ErpProvider({ children }) {
           : prev.notifications,
       }
     })
-  }, [state.deliveries, state.customers])
+  }, [state.complaints, state.customers, toastError])
 
   const updateSettings = useCallback((patch, actorRole = '') => {
     const OWNER_ONLY_KEYS = [
@@ -1293,6 +1358,7 @@ export default function ErpProvider({ children }) {
   }, [])
 
   const markNotificationsRead = useCallback((role, customerId = null) => {
+    void erpApi.markNotificationsRead().catch(() => {})
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) => {
@@ -1359,6 +1425,7 @@ export default function ErpProvider({ children }) {
       cancelMealRequest,
       decideMealRequest,
       getDailyMealSheet,
+      generateTodayDeliveries,
       assignRiderToDelivery,
       bulkAssignRiderByArea,
       updateDeliveryStatus,
@@ -1393,6 +1460,7 @@ export default function ErpProvider({ children }) {
       cancelMealRequest,
       decideMealRequest,
       getDailyMealSheet,
+      generateTodayDeliveries,
       assignRiderToDelivery,
       bulkAssignRiderByArea,
       updateDeliveryStatus,

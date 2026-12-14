@@ -32,11 +32,6 @@ export default function PortalLayout({ title, sections, quickAction }) {
             : 'text-stone-700 hover:bg-[#f3efe7] hover:text-stone-900'
         }`
 
-    const handleLogout = async () => {
-        await logout()
-        navigate('/login')
-    }
-
     const sidebarBody = (
         <div className="flex h-full flex-col">
             <Link

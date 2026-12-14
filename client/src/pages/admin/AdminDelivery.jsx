@@ -8,13 +8,32 @@ import useToast from '../../hooks/useToast'
 import { NAGPUR_ZONES } from '../../data/nagpurZones'
 
 export default function AdminDelivery() {
-  const { deliveries, staff, today, assignRiderToDelivery, bulkAssignRiderByArea } = useErp()
-  const { success } = useToast()
+  const { deliveries, staff, today, assignRiderToDelivery, bulkAssignRiderByArea, generateTodayDeliveries } = useErp()
+  const { success, error } = useToast()
 
   const riders = useMemo(() => staff.filter((s) => s.role === 'delivery' && s.status === 'active'), [staff])
   const [slotFilter, setSlotFilter] = useState('all')
   const [bulkArea, setBulkArea] = useState(NAGPUR_ZONES[0].name)
-  const [bulkRider, setBulkRider] = useState(riders[0]?.name || '')
+  const [bulkRider, setBulkRider] = useState('')
+  const [generating, setGenerating] = useState(false)
+
+  const selectedBulkRider = bulkRider || riders[0]?.name || ''
+
+  const handleGenerate = async () => {
+    setGenerating(true)
+    try {
+      const created = await generateTodayDeliveries(today)
+      success(
+        created.length > 0
+          ? `Generated ${created.length} delivery drops for ${today}`
+          : `All scheduled deliveries for ${today} are already generated.`
+      )
+    } catch (err) {
+      error(err?.userMessage || err?.message || 'Failed to generate deliveries')
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   const todayList = useMemo(() => {
     return deliveries.filter((d) => {
@@ -46,7 +65,11 @@ export default function AdminDelivery() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-stone-200 bg-white p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={handleGenerate} disabled={generating}>
+            {generating ? 'Generating...' : "Generate Today's Deliveries"}
+          </Button>
+          <div className="inline-flex rounded-lg border border-stone-200 bg-white p-1">
           {[
             { id: 'all', label: 'All Slots' },
             { id: 'lunch', label: 'Lunch' },
@@ -63,6 +86,7 @@ export default function AdminDelivery() {
               {s.label}
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -97,15 +121,16 @@ export default function AdminDelivery() {
         />
         <Select
           label="Assign Rider"
-          value={bulkRider}
+          value={selectedBulkRider}
           onChange={(e) => setBulkRider(e.target.value)}
           options={riders.map((r) => ({ value: r.name, label: r.name }))}
           className="flex-1"
         />
         <Button
+          disabled={!selectedBulkRider}
           onClick={() => {
-            bulkAssignRiderByArea(bulkArea, bulkRider)
-            success(`Assigned ${bulkRider} to ${bulkArea} drops`)
+            bulkAssignRiderByArea(bulkArea, selectedBulkRider)
+            success(`Assigned ${selectedBulkRider} to ${bulkArea} drops`)
           }}
         >
           Bulk Assign Zone

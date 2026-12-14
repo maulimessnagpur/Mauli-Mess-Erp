@@ -54,7 +54,8 @@ export function buildSubscriptionConfirmationHtml(payload) {
     utrNumber,
   } = payload
 
-  const supportPhone = process.env.SUPPORT_PHONE || '+91 98230 12345'
+  const rawSupportPhone = process.env.SUPPORT_PHONE || ''
+  const supportPhone = rawSupportPhone && !rawSupportPhone.includes('*') ? rawSupportPhone : ''
   const formattedAmount = Number(amountPaid || 0).toLocaleString('en-IN')
 
   return `<!DOCTYPE html>
@@ -166,7 +167,9 @@ export function buildSubscriptionConfirmationHtml(payload) {
               </table>
 
               <p style="margin:20px 0 0;font-size:13px;color:#57534E;line-height:1.6;">
-                Need to skip a meal, pause your tiffin, or request an extra dabba? Manage everything anytime from your <strong>Mauli Mess Customer Portal</strong> or call our Nagpur desk at <strong>${escapeHtml(supportPhone)}</strong>.
+                Need to skip a meal, pause your tiffin, or request an extra dabba? Manage everything anytime from your <strong>Mauli Mess Customer Portal</strong>${
+                  supportPhone ? ` or call our Nagpur desk at <strong>${escapeHtml(supportPhone)}</strong>` : ''
+                }.
               </p>
             </td>
           </tr>
@@ -373,7 +376,107 @@ export async function sendCustomerPaymentSubmittedEmail(payload) {
     html,
   })
 
+  logger.info('Customer payment-submitted email sent', {
+    to: customerEmail,
+    messageId: info.messageId,
+  })
+
   return { sent: true, messageId: info.messageId }
+}
+
+export async function sendCustomerPaymentRejectedEmail(payload) {
+  const { customerEmail, customerName } = payload
+  if (!customerEmail) {
+    return { sent: false, skipped: true, reason: 'missing_recipient_email' }
+  }
+
+  const transporter = getTransporter()
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: 'smtp_not_configured' }
+  }
+
+  const senderName = process.env.SENDER_NAME || 'Mauli Mess Nagpur'
+  const senderAddress = process.env.SENDER_EMAIL || process.env.SMTP_USER
+  const formattedAmount = Number(payload.amountPaid || 0).toLocaleString('en-IN')
+  const reasonText = payload.reason || 'UTR could not be matched in bank statement'
+  const subject = `Payment Verification Issue (UTR: ${payload.utrNumber}) — Mauli Mess Nagpur`
+
+  const html = `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:20px;background:#FDF6E9;font-family:'Segoe UI',Arial,sans-serif;color:#1C1917;">
+  <div style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:14px;border:1px solid #E7D8C1;overflow:hidden;">
+    <div style="background:#991B1B;padding:20px 24px;color:#FFFFFF;">
+      <h2 style="margin:0;font-size:20px;">Payment Proof Needs Attention</h2>
+    </div>
+    <div style="padding:22px 24px;font-size:14px;line-height:1.6;">
+      <p style="margin-top:0;">Namaskar <strong>${escapeHtml(customerName)}</strong> ji,</p>
+      <p>Your submitted UPI payment of <strong>₹${formattedAmount}</strong> (UTR: <code>${escapeHtml(payload.utrNumber)}</code>) could not be verified.</p>
+      <p style="background:#FEF2F2;border-left:4px solid #DC2626;padding:10px 12px;border-radius:6px;"><strong>Reason:</strong> ${escapeHtml(reasonText)}</p>
+      <p>Please re-check your UTR reference or upload a clear screenshot from your Customer Portal.</p>
+      <p style="margin-bottom:0;color:#57534E;font-size:12px;">— Mauli Mess Nagpur · 100% Pure Veg Kitchen</p>
+    </div>
+  </div>
+</body>
+</html>`
+
+  const info = await transporter.sendMail({
+    from: `"${senderName}" <${senderAddress}>`,
+    to: customerEmail,
+    subject,
+    text: `Namaskar ${customerName} ji, your UPI payment of Rs. ${formattedAmount} (UTR: ${payload.utrNumber}) could not be verified. Reason: ${reasonText}. Please re-submit from your Customer Portal.`,
+    html,
+  })
+
+  logger.info('Customer payment-rejected email sent', {
+    to: customerEmail,
+    messageId: info.messageId,
+  })
+
+  return { sent: true, messageId: info.messageId }
+}
+
+export async function sendOwnerContactInquiryEmail(payload) {
+  const recipients = await resolveOwnerAndAdminEmails()
+  if (recipients.length === 0) {
+    return { sent: false, skipped: true, reason: 'missing_owner_email' }
+  }
+
+  const transporter = getTransporter()
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: 'smtp_not_configured' }
+  }
+
+  const senderName = process.env.SENDER_NAME || 'Mauli Mess Nagpur'
+  const senderAddress = process.env.SENDER_EMAIL || process.env.SMTP_USER
+  const subject = `New Website Inquiry from ${payload.name} (${payload.area || 'Nagpur'})`
+
+  const html = `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:20px;background:#FDF6E9;font-family:'Segoe UI',Arial,sans-serif;color:#1C1917;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;border:1px solid #E7D8C1;overflow:hidden;">
+    <div style="background:#7A1212;padding:18px 22px;color:#FFFFFF;">
+      <h2 style="margin:0;font-size:18px;">New Contact Form Inquiry</h2>
+    </div>
+    <div style="padding:20px 22px;font-size:14px;line-height:1.6;">
+      <p><strong>Name:</strong> ${escapeHtml(payload.name)}</p>
+      <p><strong>Mobile:</strong> ${escapeHtml(payload.mobile)}</p>
+      <p><strong>Nagpur Area:</strong> ${escapeHtml(payload.area || 'Nagpur')}</p>
+      <p><strong>Message:</strong><br/>${escapeHtml(payload.message)}</p>
+    </div>
+  </div>
+</body>
+</html>`
+
+  const info = await transporter.sendMail({
+    from: `"${senderName}" <${senderAddress}>`,
+    to: recipients.join(', '),
+    subject,
+    text: `New Contact Inquiry from ${payload.name} (${payload.mobile}, ${payload.area}): ${payload.message}`,
+    html,
+  })
+
+  logger.info('Owner contact inquiry email sent', { to: recipients, messageId: info.messageId })
+  return { sent: true, recipients, messageId: info.messageId }
 }
 
 export async function sendOwnerPaymentVerifiedEmail(payload) {
@@ -432,6 +535,8 @@ export default {
   sendCustomerConfirmationEmail,
   sendOwnerPaymentSubmittedEmail,
   sendCustomerPaymentSubmittedEmail,
+  sendCustomerPaymentRejectedEmail,
   sendOwnerPaymentVerifiedEmail,
+  sendOwnerContactInquiryEmail,
   buildSubscriptionConfirmationHtml,
 }

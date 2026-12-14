@@ -24,7 +24,14 @@ export async function generateDailyMealSheet(dateStr) {
     }).lean(),
   ])
 
-  const membershipByCustomer = new Map(activeMemberships.map((m) => [String(m.customerId), m]))
+  const membershipByCustomer = new Map()
+  for (const m of activeMemberships) {
+    const k = String(m.customerId)
+    const prev = membershipByCustomer.get(k)
+    if (!prev || (prev.status !== 'active' && m.status === 'active')) {
+      membershipByCustomer.set(k, m)
+    }
+  }
 
   const rows = []
   const totals = { lunch: 0, dinner: 0, extra: 0, skipped: 0, paused: 0 }
@@ -38,6 +45,10 @@ export async function generateDailyMealSheet(dateStr) {
     const isPaused =
       membership.status === 'paused' ||
       custReqs.some((r) => r.requestType === 'pause')
+
+    if (isPaused) {
+      totals.paused += 1
+    }
 
     const skipLunch = custReqs.some(
       (r) => r.requestType === 'skip' && r.days.some((d) => d.slot === 'lunch')
@@ -56,7 +67,6 @@ export async function generateDailyMealSheet(dateStr) {
     let lunchTotal = 0
     if (isPaused) {
       lunchState = 'paused'
-      totals.paused += 1
     } else if (skipLunch) {
       lunchState = 'skipped'
       totals.skipped += 1

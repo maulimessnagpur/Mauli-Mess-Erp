@@ -8,10 +8,50 @@ import MealRequest from '../models/MealRequest.js'
 import Delivery from '../models/Delivery.js'
 import Feedback from '../models/Feedback.js'
 import Complaint from '../models/Complaint.js'
-import Setting, { bulkSetSettings, defaultSettings } from '../models/Setting.js'
+import Notification from '../models/Notification.js'
+import Setting, { bulkSetSettings, defaultSettings, getSetting } from '../models/Setting.js'
 import { authenticate, asyncHandler } from '../middleware/auth.js'
+import { triggerSubscriptionConfirmedNotifications } from '../services/subscriptionNotificationService.js'
+import { sendOwnerContactInquiryEmail } from '../utils/emailService.js'
 
 const router = express.Router()
+
+const ROLE_LEVEL = {
+  super_admin: 5,
+  admin: 4,
+  manager: 3,
+  delivery: 2,
+  customer: 1,
+}
+
+const OWNER_ONLY_SETTING_KEYS = new Set([
+  'upiId',
+  'upi_id',
+  'upiMerchantName',
+  'upi_merchant_name',
+  'upiQrLabel',
+  'upi_qr_label',
+  'upiQrImageUrl',
+  'upi_qr_image',
+  'default_vupi_id',
+  'default_vupi_qr_id',
+  'bankAccountHolder',
+  'bank_account_holder',
+  'bankName',
+  'bank_name',
+  'bankAccountNumber',
+  'bank_account_number',
+  'bankIfsc',
+  'bank_ifsc',
+  'bankBranch',
+  'bank_branch',
+])
+
+const isOwnerOnlySettingKey = (key) =>
+  OWNER_ONLY_SETTING_KEYS.has(key) ||
+  key.startsWith('upi_') ||
+  key.startsWith('bank_') ||
+  key.startsWith('bank')
 
 const DEFAULT_PLANS = [
   {
@@ -165,12 +205,13 @@ router.get(
       if (!myCustomer) {
         return res.json({ success: true, data: { plans, settings: settingsMap } })
       }
-      const [latestMembership, myPayments, myRequests, myComplaints, myDeliveries] = await Promise.all([
+      const [latestMembership, myPayments, myRequests, myComplaints, myDeliveries, myNotifications] = await Promise.all([
         Membership.findOne({ customerId: myCustomer._id }).populate('planId').sort({ createdAt: -1 }).lean(),
         Payment.find({ customerId: myCustomer._id }).sort({ createdAt: -1 }).lean(),
         MealRequest.find({ customerId: myCustomer._id }).sort({ createdAt: -1 }).lean(),
         Complaint.find({ customerId: myCustomer._id }).sort({ createdAt: -1 }).lean(),
         Delivery.find({ customerId: myCustomer._id }).sort({ date: -1 }).limit(30).lean(),
+        Notification.find({ targetRole: 'customer', customerId: myCustomer._id }).sort({ createdAt: -1 }).limit(30).lean(),
       ])
 
       const verifiedPaid = myPayments
@@ -270,12 +311,21 @@ router.get(
             status: d.status,
             note: d.note || '',
           })),
+          notifications: myNotifications.map((n) => ({
+            id: String(n._id),
+            targetRole: n.targetRole,
+            customerId: customerObj.id,
+            title: n.title,
+            message: n.message,
+            read: Boolean(n.read),
+            createdAt: n.createdAt ? new Date(n.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+          })),
         },
       })
     }
 
     // Staff / Admin / Super Admin bootstrap
-    const [custDocs, memDocs, payDocs, reqDocs, delDocs, fbDocs, cmpDocs, staffDocs] = await Promise.all([
+    const [custDocs, memDocs, payDocs, reqDocs, delDocs, fbDocs, cmpDocs, staffDocs, adminNotifDocs] = await Promise.all([
       Customer.find().populate('userId', 'clerkId name mobile email status createdAt').sort({ createdAt: -1 }).lean(),
       Membership.find().populate('planId').sort({ createdAt: -1 }).lean(),
       Payment.find().sort({ createdAt: -1 }).lean(),
@@ -284,6 +334,7 @@ router.get(
       Feedback.find().sort({ createdAt: -1 }).limit(100).lean(),
       Complaint.find().sort({ createdAt: -1 }).limit(100).lean(),
       User.find({ role: { $ne: 'customer' } }).sort({ createdAt: -1 }).lean(),
+      Notification.find({ targetRole: 'admin' }).sort({ createdAt: -1 }).limit(30).lean(),
     ])
 
     const memByCustomer = new Map()
@@ -435,23 +486,68 @@ router.get(
           area: s.locations?.[0]?.area || 'Dharampeth',
           status: s.status,
         })),
+        notifications: adminNotifDocs.map((n) => ({
+          id: String(n._id),
+          targetRole: n.targetRole,
+          customerId: n.customerId ? (custIdMap.get(String(n.customerId))?.id || String(n.customerId)) : null,
+          title: n.title,
+          message: n.message,
+          read: Boolean(n.read),
+          createdAt: n.createdAt ? new Date(n.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+        })),
       },
     })
   })
 )
 
 /**
+ * POST /api/v1/erp/contact
+ * Public inquiry endpoint from the Contact page
+ */
+router.post(
+  '/contact',
+  asyncHandler(async (req, res) => {
+    const { name, mobile, area = 'Nagpur', message } = req.body || {}
+    if (!name || !mobile || !message) {
+      return res.status(400).json({ success: false, message: 'Name, mobile, and message are required' })
+    }
+
+    await Notification.create({
+      targetRole: 'admin',
+      title: `New Contact Inquiry from ${String(name).trim()}`,
+      message: `${String(mobile).trim()} (${String(area).trim()}): ${String(message).trim().slice(0, 220)}`,
+    }).catch(() => {})
+
+    const emailResult = await sendOwnerContactInquiryEmail({
+      name: String(name).trim(),
+      mobile: String(mobile).trim(),
+      area: String(area).trim(),
+      message: String(message).trim(),
+    }).catch((err) => ({ sent: false, error: err.message }))
+
+    res.status(201).json({ success: true, email: emailResult })
+  })
+)
+
+/**
  * POST /api/v1/erp/action
- * Universal persistence bridge for all ERP actions so every change is saved in MongoDB
+ * Universal persistence bridge for all ERP actions with strict RBAC & ownership checks
  */
 router.post(
   '/action',
   authenticate,
   asyncHandler(async (req, res) => {
     const { action, payload = {} } = req.body
+    const isStaff = ['super_admin', 'admin', 'manager'].includes(req.user.role)
+    const isAdmin = ['super_admin', 'admin'].includes(req.user.role)
+    const isOwner = req.user.role === 'super_admin'
+    const isRiderOrStaff = ['super_admin', 'admin', 'manager', 'delivery'].includes(req.user.role)
 
     switch (action) {
       case 'CREATE_CUSTOMER': {
+        if (!isStaff) {
+          return res.status(403).json({ success: false, message: 'Only staff can create customers' })
+        }
         const cleanEmail = payload.email ? String(payload.email).trim().toLowerCase() : undefined
         const cleanMobile = payload.mobile ? String(payload.mobile).trim() : undefined
         let user =
@@ -506,14 +602,23 @@ router.post(
       }
 
       case 'UPDATE_CUSTOMER': {
-        const { user, customer } = await resolveCustomerDoc(req.user, payload.customer || payload.patch)
+        const { user, customer } = await resolveCustomerDoc(
+          req.user,
+          isStaff ? payload.customer || payload.patch : {}
+        )
         const patch = payload.patch || {}
         if (patch.name || patch.email || patch.mobile) {
-          await User.findByIdAndUpdate(user._id, {
-            ...(patch.name ? { name: patch.name } : {}),
-            ...(patch.email ? { email: String(patch.email).trim().toLowerCase() } : {}),
-            ...(patch.mobile ? { mobile: String(patch.mobile).trim() } : {}),
-          })
+          const userPatch = {}
+          if (patch.name) userPatch.name = String(patch.name).trim()
+          if (patch.email) userPatch.email = String(patch.email).trim().toLowerCase()
+          if (patch.mobile) {
+            const cleanMob = String(patch.mobile).replace(/^\+91/, '').trim()
+            const conflict = await User.findOne({ mobile: cleanMob, _id: { $ne: user._id } }).lean()
+            if (!conflict) userPatch.mobile = cleanMob
+          }
+          if (Object.keys(userPatch).length > 0) {
+            await User.findByIdAndUpdate(user._id, userPatch)
+          }
         }
         await Customer.findByIdAndUpdate(customer._id, {
           ...(patch.area !== undefined ? { area: patch.area } : {}),
@@ -523,24 +628,32 @@ router.post(
           ...(patch.lng !== undefined ? { lng: patch.lng } : {}),
           ...(patch.spiceLevel !== undefined ? { spicyPreference: patch.spiceLevel } : {}),
           ...(patch.dietaryNotes !== undefined ? { dietaryRestrictions: patch.dietaryNotes ? [patch.dietaryNotes] : [] } : {}),
-          ...(patch.status !== undefined ? { isActive: patch.status === 'active' } : {}),
-          ...(patch.lunchQty !== undefined ? { lunchQty: Number(patch.lunchQty) } : {}),
-          ...(patch.dinnerQty !== undefined ? { dinnerQty: Number(patch.dinnerQty) } : {}),
-          ...(patch.creditAmount !== undefined ? { creditAmount: Number(patch.creditAmount) } : {}),
+          ...(isStaff && patch.status !== undefined ? { isActive: patch.status === 'active' } : {}),
+          ...(isStaff && patch.lunchQty !== undefined ? { lunchQty: Number(patch.lunchQty) } : {}),
+          ...(isStaff && patch.dinnerQty !== undefined ? { dinnerQty: Number(patch.dinnerQty) } : {}),
+          ...(isStaff && patch.creditAmount !== undefined ? { creditAmount: Number(patch.creditAmount) } : {}),
         })
         return res.json({ success: true })
       }
 
       case 'ASSIGN_MEMBERSHIP': {
-        const { customer } = await resolveCustomerDoc(req.user, payload.customer)
+        const { customer } = await resolveCustomerDoc(req.user, isStaff ? payload.customer : {})
         const plan = await resolvePlanDoc({ code: payload.planId })
         if (!plan) return res.status(404).json({ success: false, message: 'Plan not found' })
 
         const start = payload.startDate ? new Date(`${payload.startDate}T00:00:00`) : new Date()
         const end = new Date(start)
         end.setDate(end.getDate() + (plan.durationDays || 30))
-        const finalCharge = Math.max(0, plan.price + Number(payload.adjustment || 0))
-        const mappedStatus = payload.status === 'pending_payment' ? 'pending' : payload.status || 'active'
+
+        const adjustment = isStaff ? Number(payload.adjustment || 0) : 0
+        const finalCharge = Math.max(0, plan.price + adjustment)
+        const mappedStatus = isStaff
+          ? payload.status === 'pending_payment'
+            ? 'pending'
+            : ['active', 'pending', 'paused', 'cancelled', 'expired'].includes(payload.status)
+              ? payload.status
+              : 'active'
+          : 'pending'
 
         await Membership.updateMany(
           { customerId: customer._id, status: { $in: ['active', 'pending'] } },
@@ -563,14 +676,47 @@ router.post(
           dinnerQty: plan.slots.includes('dinner') ? Math.max(1, customer.dinnerQty || 1) : 0,
         })
 
+        if (mappedStatus === 'active') {
+          void triggerSubscriptionConfirmedNotifications({
+            customerId: customer._id,
+            membershipId: membership._id,
+            amountPaid: finalCharge,
+          })
+        } else {
+          await Notification.create({
+            targetRole: 'customer',
+            customerId: customer._id,
+            title: 'Plan Selected · Payment Due',
+            message: `${plan.name} (₹${finalCharge.toLocaleString('en-IN')}) selected. Complete UPI payment to activate.`,
+          }).catch(() => {})
+        }
+
         return res.json({ success: true, data: membership })
       }
 
       case 'SUBMIT_REQUEST': {
-        const { customer } = await resolveCustomerDoc(req.user, payload.customer)
+        const { user, customer } = await resolveCustomerDoc(req.user, isStaff ? payload.customer : {})
+        if (payload.slot === 'breakfast') {
+          return res.status(400).json({ success: false, message: 'Only lunch and dinner slots are available' })
+        }
         const slotsList = payload.slot === 'both' ? ['lunch', 'dinner'] : [payload.slot || 'lunch']
         const start = new Date(`${payload.startDate}T00:00:00`)
         const end = new Date(`${payload.endDate || payload.startDate}T00:00:00`)
+
+        const todayStart = new Date()
+        todayStart.setUTCHours(0, 0, 0, 0)
+        if (!isStaff && start < todayStart) {
+          return res.status(400).json({ success: false, message: 'Cannot submit meal requests for past dates' })
+        }
+
+        const pauseApproval = await getSetting('pause_approval_required', true)
+        const computedStatus =
+          payload.type === 'pause' && pauseApproval === false ? 'approved' : 'pending'
+        const finalStatus =
+          isStaff && ['pending', 'approved', 'rejected', 'modified'].includes(payload.status)
+            ? payload.status
+            : computedStatus
+
         const doc = await MealRequest.create({
           customerId: customer._id,
           requestType: payload.type,
@@ -578,77 +724,175 @@ router.post(
           endDate: end,
           days: slotsList.map((s) => ({ date: start, slot: s, quantity: Number(payload.quantity) || 1 })),
           notes: payload.reason || '',
-          status: payload.status || 'pending',
+          status: finalStatus,
           adminNotes: payload.adminNote || '',
         })
+
+        await Notification.create({
+          targetRole: 'admin',
+          customerId: customer._id,
+          title: `New ${payload.type} request from ${user.name || 'Member'}`,
+          message: `${String(payload.slot || 'lunch').toUpperCase()} (${payload.startDate}) in ${customer.area || 'Nagpur'}`,
+        }).catch(() => {})
+
         return res.json({ success: true, data: doc })
       }
 
       case 'DECIDE_REQUEST': {
+        if (!isStaff) {
+          return res.status(403).json({ success: false, message: 'Only staff can approve or reject meal requests' })
+        }
         const { customer } = await resolveCustomerDoc(req.user, payload.customer)
-        const latestReq = await MealRequest.findOne({ customerId: customer._id, status: 'pending' }).sort({ createdAt: -1 })
-        if (latestReq) {
-          latestReq.status = payload.status
-          latestReq.adminNotes = payload.adminNote || ''
-          latestReq.processedBy = req.user._id
-          latestReq.processedAt = new Date()
-          await latestReq.save()
+        let targetReq = null
+        if (payload.requestId && /^[a-f\d]{24}$/i.test(String(payload.requestId))) {
+          targetReq = await MealRequest.findById(payload.requestId)
+        }
+        if (!targetReq) {
+          targetReq = await MealRequest.findOne({ customerId: customer._id, status: 'pending' }).sort({
+            createdAt: -1,
+          })
+        }
+        if (targetReq) {
+          targetReq.status = payload.status
+          targetReq.adminNotes = payload.adminNote || ''
+          targetReq.processedBy = req.user._id
+          targetReq.processedAt = new Date()
+          await targetReq.save()
         }
         if (payload.status === 'approved') {
-          const activeMem = await Membership.findOne({ customerId: customer._id, status: { $in: ['active', 'pending'] } }).sort({ createdAt: -1 })
-          if (payload.type === 'pause' && activeMem) {
-            activeMem.status = 'paused'
+          const activeMem = await Membership.findOne({
+            customerId: customer._id,
+            status: { $in: ['active', 'pending'] },
+          }).sort({ createdAt: -1 })
+          const reqType = targetReq?.requestType || payload.type
+          const reqQty = Number(targetReq?.days?.[0]?.quantity ?? payload.quantity ?? 1)
+
+          if (reqType === 'pause' && activeMem) {
+            const now = new Date()
+            if (targetReq?.startDate && targetReq?.endDate) {
+              if (now >= targetReq.startDate && now <= targetReq.endDate) {
+                activeMem.status = 'paused'
+                await activeMem.save()
+              }
+            } else {
+              activeMem.status = 'paused'
+              await activeMem.save()
+            }
+          }
+          if (reqType === 'skip') {
+            const policy = await getSetting('skip_day_policy', 'extend_end_date')
+            if (policy === 'extend_end_date' && activeMem) {
+              activeMem.endDate = new Date(activeMem.endDate.getTime() + 24 * 60 * 60 * 1000)
+              await activeMem.save()
+            } else if (policy === 'create_credit') {
+              const extraPrice = Number(await getSetting('extra_tiffin_price', 75))
+              await Customer.findByIdAndUpdate(customer._id, { $inc: { creditAmount: extraPrice } })
+            }
+          }
+          if (reqType === 'extra' && activeMem) {
+            const extraPrice = Number(await getSetting('extra_tiffin_price', 75))
+            activeMem.monthlyCharges = Number(activeMem.monthlyCharges || 0) + reqQty * extraPrice
             await activeMem.save()
           }
-          if (payload.type === 'skip' && activeMem) {
-            activeMem.endDate = new Date(activeMem.endDate.getTime() + 24 * 60 * 60 * 1000)
-            await activeMem.save()
-          }
-          if (payload.type === 'quantity_change') {
+          if (reqType === 'quantity_change') {
             await Customer.findByIdAndUpdate(customer._id, {
-              ...(payload.slot === 'lunch' || payload.slot === 'both' ? { lunchQty: Number(payload.quantity) } : {}),
-              ...(payload.slot === 'dinner' || payload.slot === 'both' ? { dinnerQty: Number(payload.quantity) } : {}),
+              ...(payload.slot === 'lunch' || payload.slot === 'both' ? { lunchQty: reqQty } : {}),
+              ...(payload.slot === 'dinner' || payload.slot === 'both' ? { dinnerQty: reqQty } : {}),
             })
           }
         }
+
+        await Notification.create({
+          targetRole: 'customer',
+          customerId: customer._id,
+          title: `Meal request ${payload.status}`,
+          message: `${String(payload.type || 'meal').toUpperCase()} request was ${payload.status}${payload.adminNote ? `: ${payload.adminNote}` : '.'}`,
+        }).catch(() => {})
+
         return res.json({ success: true })
       }
 
       case 'DELIVERY_UPDATE': {
+        if (!isRiderOrStaff) {
+          return res.status(403).json({ success: false, message: 'Only delivery staff or admins can update deliveries' })
+        }
         const { customer } = await resolveCustomerDoc(req.user, payload.customer)
-        await Delivery.findOneAndUpdate(
-          {
-            date: payload.date || new Date().toISOString().slice(0, 10),
-            customerId: customer._id,
-            slot: payload.slot || 'lunch',
-          },
-          {
-            $set: {
-              area: payload.area || customer.area || 'Dharampeth',
-              address: payload.address || customer.address || 'Nagpur',
-              instructions: payload.instructions || '',
-              quantity: Number(payload.quantity || 1),
-              ...(payload.rider ? { riderName: payload.rider } : {}),
-              ...(payload.status ? { status: payload.status } : {}),
-              ...(payload.note !== undefined ? { note: payload.note } : {}),
-              ...(payload.status === 'delivered' ? { deliveredAt: new Date() } : {}),
+        const delFilter = {
+          date: payload.date || new Date().toISOString().slice(0, 10),
+          customerId: customer._id,
+          slot: payload.slot || 'lunch',
+        }
+
+        if (req.user.role === 'delivery') {
+          const existingDel = await Delivery.findOne(delFilter)
+          if (!existingDel) {
+            return res.status(404).json({ success: false, message: 'Delivery record not found' })
+          }
+          const assignedById = existingDel.assignedTo && String(existingDel.assignedTo) === String(req.user._id)
+          const assignedByName =
+            existingDel.riderName &&
+            req.user.name &&
+            existingDel.riderName.toLowerCase().trim() === req.user.name.toLowerCase().trim()
+          if (!assignedById && !assignedByName) {
+            return res.status(403).json({ success: false, message: 'Cannot update another rider delivery' })
+          }
+          if (payload.status) existingDel.status = payload.status
+          if (payload.note !== undefined) existingDel.note = payload.note
+          if (payload.status === 'delivered') existingDel.deliveredAt = new Date()
+          await existingDel.save()
+        } else {
+          let assignedTo = undefined
+          if (payload.rider) {
+            const riderUser = await User.findOne({ name: payload.rider, role: 'delivery' }).select('_id').lean()
+            if (riderUser) assignedTo = riderUser._id
+          }
+          await Delivery.findOneAndUpdate(
+            delFilter,
+            {
+              $set: {
+                area: payload.area || customer.area || 'Dharampeth',
+                address: payload.address || customer.address || 'Nagpur',
+                instructions: payload.instructions || '',
+                quantity: Number(payload.quantity || 1),
+                ...(payload.rider ? { riderName: payload.rider } : {}),
+                ...(assignedTo ? { assignedTo } : {}),
+                ...(payload.status ? { status: payload.status } : {}),
+                ...(payload.note !== undefined ? { note: payload.note } : {}),
+                ...(payload.status === 'delivered' ? { deliveredAt: new Date() } : {}),
+              },
             },
-          },
-          { upsert: true, new: true }
-        )
+            { upsert: true, new: true }
+          )
+        }
+
+        if (payload.status) {
+          await Notification.create({
+            targetRole: 'customer',
+            customerId: customer._id,
+            title: `Delivery ${String(payload.status).replace(/_/g, ' ')}`,
+            message: `Your ${payload.slot || 'lunch'} tiffin in ${customer.area || 'Nagpur'} is marked ${String(payload.status).replace(/_/g, ' ')}.`,
+          }).catch(() => {})
+        }
+
         return res.json({ success: true })
       }
 
       case 'BULK_ASSIGN_RIDER': {
+        if (!isStaff) {
+          return res.status(403).json({ success: false, message: 'Only staff can assign riders' })
+        }
+        const riderUser = payload.rider
+          ? await User.findOne({ name: payload.rider, role: 'delivery' }).select('_id').lean()
+          : null
         await Delivery.updateMany(
           { date: payload.date || new Date().toISOString().slice(0, 10), area: payload.area },
-          { $set: { riderName: payload.rider } }
+          { $set: { riderName: payload.rider, ...(riderUser ? { assignedTo: riderUser._id } : {}) } }
         )
         return res.json({ success: true })
       }
 
       case 'SUBMIT_FEEDBACK': {
-        const { customer } = await resolveCustomerDoc(req.user, payload.customer)
+        const { customer } = await resolveCustomerDoc(req.user, isStaff ? payload.customer : {})
         await Feedback.create({
           customerId: customer._id,
           category: payload.category,
@@ -659,38 +903,68 @@ router.post(
       }
 
       case 'SUBMIT_COMPLAINT': {
-        const { customer } = await resolveCustomerDoc(req.user, payload.customer)
-        await Complaint.create({
+        const { user, customer } = await resolveCustomerDoc(req.user, isStaff ? payload.customer : {})
+        const doc = await Complaint.create({
           customerId: customer._id,
           category: payload.category,
           subject: payload.subject,
           description: payload.description,
         })
-        return res.json({ success: true })
+        await Notification.create({
+          targetRole: 'admin',
+          customerId: customer._id,
+          title: `New Complaint: ${payload.subject}`,
+          message: `${user.name || 'Member'} (${customer.area || 'Nagpur'}) raised a ${payload.category} ticket.`,
+        }).catch(() => {})
+        return res.json({ success: true, data: doc })
       }
 
       case 'UPDATE_COMPLAINT': {
+        if (!isStaff) {
+          return res.status(403).json({ success: false, message: 'Only staff can update complaints' })
+        }
         const { customer } = await resolveCustomerDoc(req.user, payload.customer)
-        await Complaint.findOneAndUpdate(
-          { customerId: customer._id, subject: payload.subject },
-          {
-            status: payload.status,
-            adminResponse: payload.adminResponse || '',
-            resolvedBy: req.user._id,
-          },
-          { sort: { createdAt: -1 } }
-        )
+        const updateData = {
+          status: payload.status,
+          adminResponse: payload.adminResponse || '',
+          resolvedBy: req.user._id,
+        }
+        if (payload.complaintId && /^[a-f\d]{24}$/i.test(String(payload.complaintId))) {
+          await Complaint.findByIdAndUpdate(payload.complaintId, updateData)
+        } else {
+          await Complaint.findOneAndUpdate(
+            { customerId: customer._id, subject: payload.subject },
+            updateData,
+            { sort: { createdAt: -1 } }
+          )
+        }
+        await Notification.create({
+          targetRole: 'customer',
+          customerId: customer._id,
+          title: `Complaint ${String(payload.status || '').replace(/_/g, ' ')}`,
+          message: payload.adminResponse || `Ticket "${payload.subject}" updated to ${payload.status}.`,
+        }).catch(() => {})
         return res.json({ success: true })
       }
 
       case 'UPDATE_SETTINGS': {
+        if (!isAdmin) {
+          return res.status(403).json({ success: false, message: 'Only Owner or Admin can update settings' })
+        }
         const pairs = Object.entries(payload.patch || {}).map(([key, value]) => ({ key, value }))
+        const touchesOwnerFields = pairs.some(({ key }) => isOwnerOnlySettingKey(key))
+        if (touchesOwnerFields && !isOwner) {
+          return res.status(403).json({
+            success: false,
+            message: 'Only Super Admin (Owner) can update UPI QR or bank details.',
+          })
+        }
         if (pairs.length > 0) await bulkSetSettings(pairs)
         return res.json({ success: true })
       }
 
       case 'SAVE_PLAN': {
-        if (!['super_admin', 'admin'].includes(req.user.role)) {
+        if (!isAdmin) {
           return res.status(403).json({ success: false, message: 'Only Owner or Admin can modify plans' })
         }
         const p = payload.plan || {}
@@ -720,7 +994,7 @@ router.post(
       }
 
       case 'DELETE_PLAN': {
-        if (!['super_admin', 'admin'].includes(req.user.role)) {
+        if (!isAdmin) {
           return res.status(403).json({ success: false, message: 'Only Owner or Admin can delete plans' })
         }
         const code = payload.planId
@@ -731,7 +1005,17 @@ router.post(
       }
 
       case 'ADD_STAFF': {
+        if (!isAdmin) {
+          return res.status(403).json({ success: false, message: 'Only Owner or Admin can add staff' })
+        }
         const m = payload.member || {}
+        const targetRole = m.role || 'delivery'
+        if (!ROLE_LEVEL[targetRole] || ROLE_LEVEL[targetRole] >= (ROLE_LEVEL[req.user.role] || 0)) {
+          return res.status(403).json({
+            success: false,
+            message: 'Cannot add staff at or above your privilege level',
+          })
+        }
         const cleanEmail = m.email ? String(m.email).trim().toLowerCase() : undefined
         const cleanMobile = m.mobile ? String(m.mobile).trim() : undefined
         await User.create({
@@ -739,23 +1023,36 @@ router.post(
           name: m.name,
           ...(cleanEmail ? { email: cleanEmail } : {}),
           ...(cleanMobile ? { mobile: cleanMobile } : {}),
-          role: m.role || 'delivery',
+          role: targetRole,
           locations: [{ area: m.area || 'Dharampeth', address: `${m.area || 'Dharampeth'}, Nagpur`, isDefault: true }],
         })
         return res.json({ success: true })
       }
 
       case 'TOGGLE_STAFF': {
+        if (!isAdmin) {
+          return res.status(403).json({ success: false, message: 'Only Owner or Admin can update staff status' })
+        }
         const m = payload.member || {}
         if (m.mobile || m.email) {
           const query = m.mobile ? { mobile: m.mobile } : { email: m.email }
-          await User.findOneAndUpdate(query, { status: payload.nextStatus })
+          const targetUser = await User.findOne(query)
+          if (targetUser && (ROLE_LEVEL[targetUser.role] || 0) >= (ROLE_LEVEL[req.user.role] || 0)) {
+            return res.status(403).json({
+              success: false,
+              message: 'Cannot modify a user at or above your privilege level',
+            })
+          }
+          if (targetUser && ['active', 'inactive', 'suspended'].includes(payload.nextStatus)) {
+            targetUser.status = payload.nextStatus
+            await targetUser.save()
+          }
         }
         return res.json({ success: true })
       }
 
       case 'CANCEL_REQUEST': {
-        const { customer } = await resolveCustomerDoc(req.user, payload.customer)
+        const { customer } = await resolveCustomerDoc(req.user, isStaff ? payload.customer : {})
         if (payload.requestId && /^[a-f\d]{24}$/i.test(String(payload.requestId))) {
           await MealRequest.findOneAndDelete({
             _id: payload.requestId,
@@ -773,7 +1070,7 @@ router.post(
       }
 
       default:
-        return res.json({ success: true })
+        return res.status(400).json({ success: false, message: `Unknown ERP action: ${action}` })
     }
   })
 )

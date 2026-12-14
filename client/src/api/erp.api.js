@@ -49,6 +49,7 @@ export const erpApi = {
   syncPaymentRecord: (payload) => api.post('/payments/sync', payload).then((r) => r.data.data),
   bootstrapErp: () => api.get('/erp/bootstrap').then((r) => r.data.data),
   dispatchErpAction: (action, payload) => api.post('/erp/action', { action, payload }).then((r) => r.data),
+  submitContactInquiry: (payload) => api.post('/erp/contact', payload).then((r) => r.data),
 
   getFeedback: () => api.get('/feedback').then((r) => r.data.data),
   submitFeedback: (payload) => api.post('/feedback', payload).then((r) => r.data.data),
