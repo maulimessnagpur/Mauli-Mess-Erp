@@ -8,12 +8,28 @@ export const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next)
 
 export const authenticate = asyncHandler(async (req, res, next) => {
-  const { userId: clerkId, sessionClaims } = getAuth(req)
+  const authState = getAuth(req)
+  const { userId: clerkId, sessionClaims } = authState
 
   if (!clerkId) {
+    const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '))
+    const missingKeys =
+      !process.env.CLERK_SECRET_KEY ||
+      process.env.CLERK_SECRET_KEY.includes('your_secret_key') ||
+      !process.env.CLERK_PUBLISHABLE_KEY ||
+      process.env.CLERK_PUBLISHABLE_KEY.includes('your_publishable_key')
+
+    const detail = missingKeys
+      ? 'Server Clerk keys (CLERK_PUBLISHABLE_KEY / CLERK_SECRET_KEY) are missing or still placeholders in server/.env.'
+      : hasBearer
+        ? `Clerk session token was rejected (${authState.reason || 'verify CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in server/.env match client VITE_CLERK_PUBLISHABLE_KEY'}).`
+        : 'No Clerk Bearer token was attached to the request. Please sign out and sign in again.'
+
+    console.warn('[Auth] 401 Unauthorized:', detail)
     return res.status(401).json({
       success: false,
-      message: 'Authentication required. Please sign in with Clerk.',
+      code: 'CLERK_AUTH_FAILED',
+      message: `Authentication required. ${detail}`,
     })
   }
 

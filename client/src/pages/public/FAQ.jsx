@@ -156,7 +156,7 @@ export default function FAQ() {
         <div>
           <h2 className="text-base font-bold text-stone-900">Still have a question?</h2>
           <p className="mt-0.5 text-xs text-stone-600">
-            Reach our Dharampeth desk directly on phone or WhatsApp.
+            Reach our {kitchenShort} desk directly on phone or WhatsApp.
           </p>
         </div>
         <Link to="/contact">

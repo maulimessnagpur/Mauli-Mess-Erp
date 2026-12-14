@@ -1,4 +1,4 @@
-// 22 active Nagpur delivery zones (Mauli Mess Kitchen Hub: Dharampeth, Nagpur)
+// Default 22 Nagpur delivery zones (Mauli Mess Kitchen Hub: Dharampeth, Nagpur)
 export const NAGPUR_CENTER = {
   lat: 21.1458,
   lng: 79.0882,
@@ -56,8 +56,12 @@ export function getOsmPlaceUrl(lat, lng) {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`
 }
 
-export async function searchNagpurNominatim(query) {
-  const q = `${query.trim()}, Nagpur, Maharashtra, India`
+export async function searchNagpurNominatim(query, { restrictToNagpur = true } = {}) {
+  const raw = query.trim()
+  const q =
+    restrictToNagpur && !/nagpur/i.test(raw)
+      ? `${raw}, Nagpur, Maharashtra, India`
+      : raw
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`
   const res = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -68,10 +72,11 @@ export async function searchNagpurNominatim(query) {
     displayName: item.display_name,
     lat: Number(item.lat),
     lng: Number(item.lon),
+    addressDetails: item.address || {},
   }))
 }
 
-function haversineKm(lat1, lng1, lat2, lng2) {
+export function haversineKm(lat1, lng1, lat2, lng2) {
   const toRad = (deg) => (deg * Math.PI) / 180
   const R = 6371
   const dLat = toRad(lat2 - lat1)
@@ -82,11 +87,12 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-export function findNearestNagpurZone(lat, lng) {
-  let best = NAGPUR_ZONES[0]
+export function findNearestNagpurZone(lat, lng, zones = NAGPUR_ZONES) {
+  const list = Array.isArray(zones) && zones.length > 0 ? zones : NAGPUR_ZONES
+  let best = list[0]
   let bestDist = Infinity
-  for (const zone of NAGPUR_ZONES) {
-    const d = haversineKm(lat, lng, zone.lat, zone.lng)
+  for (const zone of list) {
+    const d = haversineKm(lat, lng, Number(zone.lat), Number(zone.lng))
     if (d < bestDist) {
       bestDist = d
       best = zone
@@ -95,8 +101,117 @@ export function findNearestNagpurZone(lat, lng) {
   return { zone: best, distanceKm: bestDist }
 }
 
-export async function reverseGeocodeNagpur(lat, lng) {
-  const { zone, distanceKm } = findNearestNagpurZone(lat, lng)
+/**
+ * Evaluates whether tiffin delivery is available at a given coordinate / OpenStreetMap address
+ * against the configured delivery zones list.
+ */
+export function evaluateDeliveryAvailability({
+  lat,
+  lng,
+  displayName = '',
+  addressDetails = {},
+  zones = NAGPUR_ZONES,
+}) {
+  const list = Array.isArray(zones) && zones.length > 0 ? zones : NAGPUR_ZONES
+  const activeZones = list.filter((z) => z.available !== false)
+  const searchPool = activeZones.length > 0 ? activeZones : list
+
+  const { zone: nearestAll, distanceKm: distAll } = findNearestNagpurZone(lat, lng, list)
+  const { zone: nearestActive, distanceKm: distActive } = findNearestNagpurZone(lat, lng, searchPool)
+
+  const haystack = [
+    displayName,
+    addressDetails.suburb,
+    addressDetails.neighbourhood,
+    addressDetails.city_district,
+    addressDetails.town,
+    addressDetails.village,
+    addressDetails.city,
+    addressDetails.postcode,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  // Direct zone name or postcode match in Nagpur
+  const isNagpurCity =
+    haystack.includes('nagpur') ||
+    haversineKm(lat, lng, NAGPUR_CENTER.lat, NAGPUR_CENTER.lng) <= 22
+
+  const nameMatchedZone =
+    isNagpurCity &&
+    list.find((z) => haystack.includes(String(z.name || '').toLowerCase()))
+
+  const postcodeMatchedZone =
+    isNagpurCity &&
+    addressDetails.postcode &&
+    list.find(
+      (z) =>
+        String(z.pincode || '').trim() === String(addressDetails.postcode).trim() &&
+        haversineKm(lat, lng, Number(z.lat), Number(z.lng)) <= 5.5
+    )
+
+  // Check if nearest zone in full list is paused while user is directly inside it
+  if (
+    nameMatchedZone &&
+    nameMatchedZone.available === false &&
+    distAll <= 3.5
+  ) {
+    return {
+      status: 'paused',
+      isAvailable: false,
+      zone: nameMatchedZone,
+      nearestActiveZone: nearestActive,
+      distanceKm: distAll,
+      lat,
+      lng,
+      displayName: displayName || `${nameMatchedZone.name}, Nagpur`,
+      reason: `Delivery in ${nameMatchedZone.name} (${nameMatchedZone.pincode}) is temporarily paused. Nearest active hub is ${nearestActive.name} (${distActive.toFixed(1)} km away).`,
+    }
+  }
+
+  // Available if directly matched by locality name within 6 km, postcode within 5.5 km, or within 4.2 km of any active zone
+  if (
+    (nameMatchedZone && nameMatchedZone.available !== false && distActive <= 6) ||
+    (postcodeMatchedZone && postcodeMatchedZone.available !== false) ||
+    distActive <= 4.2
+  ) {
+    const matched =
+      (nameMatchedZone && nameMatchedZone.available !== false && nameMatchedZone) ||
+      (postcodeMatchedZone && postcodeMatchedZone.available !== false && postcodeMatchedZone) ||
+      nearestActive
+
+    const finalDist = haversineKm(lat, lng, Number(matched.lat), Number(matched.lng))
+    return {
+      status: 'available',
+      isAvailable: true,
+      zone: matched,
+      nearestActiveZone: matched,
+      distanceKm: finalDist,
+      lat,
+      lng,
+      displayName: displayName || `${matched.name}, Nagpur ${matched.pincode}`,
+      reason: `Tiffin delivery is available via our ${matched.name} (${matched.hub}) route.`,
+    }
+  }
+
+  return {
+    status: 'unavailable',
+    isAvailable: false,
+    zone: nearestActive,
+    nearestActiveZone: nearestActive,
+    distanceKm: distActive,
+    lat,
+    lng,
+    displayName: displayName || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+    reason: isNagpurCity
+      ? `This spot is ${distActive.toFixed(1)} km from our nearest active zone (${nearestActive.name}). Contact us to request route coverage.`
+      : `Your detected location is outside our Nagpur delivery radius (${distActive.toFixed(0)} km from ${nearestActive.name}, Nagpur).`,
+  }
+}
+
+export async function reverseGeocodeNagpur(lat, lng, zones = NAGPUR_ZONES) {
+  const { zone, distanceKm } = findNearestNagpurZone(lat, lng, zones)
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
       lat
@@ -108,12 +223,14 @@ export async function reverseGeocodeNagpur(lat, lng) {
     const data = await res.json()
     return {
       address: data.display_name || `${zone.name}, Nagpur ${zone.pincode}`,
+      addressDetails: data.address || {},
       zone,
       distanceKm,
     }
   } catch {
     return {
       address: `${zone.name}, Nagpur ${zone.pincode}`,
+      addressDetails: {},
       zone,
       distanceKm,
     }

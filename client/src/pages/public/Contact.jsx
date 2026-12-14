@@ -7,6 +7,7 @@ import useToast from '../../hooks/useToast'
 
 export default function Contact() {
   const { settings } = useErp()
+  const kitchenShort = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const { success } = useToast()
   const [submitted, setSubmitted] = useState(false)
   const [form, setForm] = useState({ name: '', mobile: '', area: 'Dharampeth', message: '' })
@@ -36,7 +37,7 @@ export default function Contact() {
               <CheckCircle2 className="mx-auto h-10 w-10 text-brand-600" />
               <h2 className="mt-3 text-xl font-bold text-stone-900">Message Received</h2>
               <p className="mt-1 text-sm text-stone-600">
-                Our kitchen manager in Dharampeth will respond within a few hours.
+                Our kitchen manager in {kitchenShort} will respond within a few hours.
               </p>
               <Button
                 variant="secondary"

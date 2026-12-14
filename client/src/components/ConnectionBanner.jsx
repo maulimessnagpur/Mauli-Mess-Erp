@@ -1,11 +1,11 @@
 import { Component } from 'react'
-import { AlertTriangle, RefreshCw, ServerCrash, WifiOff } from 'lucide-react'
+import { AlertTriangle, KeyRound, RefreshCw, ServerCrash, WifiOff } from 'lucide-react'
 import useErp from '../hooks/useErp'
 import useAuth from '../hooks/useAuth'
 
 export function ConnectionBanner() {
-  const { isOnline, serverStatus, syncError, retrySync } = useErp()
-  const { isLoggedIn } = useAuth()
+  const { isOnline, serverStatus, authSyncError, syncError, retrySync } = useErp()
+  const { isLoggedIn, logout } = useAuth()
 
   if (!isOnline) {
     return (
@@ -25,6 +25,37 @@ export function ConnectionBanner() {
           <RefreshCw className="h-3 w-3" />
           Retry
         </button>
+      </div>
+    )
+  }
+
+  if (authSyncError) {
+    return (
+      <div
+        role="alert"
+        className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-2 bg-amber-700 px-4 py-2 text-xs font-medium text-white shadow-sm"
+      >
+        <KeyRound className="h-4 w-4 shrink-0" />
+        <span>
+          <strong>Clerk Session Sync Issue:</strong> {authSyncError}
+        </span>
+        <button
+          type="button"
+          onClick={retrySync}
+          className="ml-1 inline-flex items-center gap-1 rounded bg-white/20 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/30"
+        >
+          <RefreshCw className="h-3 w-3" />
+          Retry
+        </button>
+        {isLoggedIn && (
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-1 rounded bg-white/20 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/30"
+          >
+            Re-Sign In
+          </button>
+        )}
       </div>
     )
   }

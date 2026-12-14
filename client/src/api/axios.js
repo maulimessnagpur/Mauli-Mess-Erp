@@ -88,6 +88,9 @@ api.interceptors.response.use(
     } else if (error.response?.status === 429) {
       error.userMessage = 'Too many requests in a short time. Please wait a few seconds and click Reconnect.'
     } else {
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        error.isAuthError = true
+      }
       error.userMessage =
         error.response?.data?.message || error.message || 'Request failed. Please try again.'
     }

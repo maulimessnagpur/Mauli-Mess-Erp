@@ -8,7 +8,10 @@ import {
   Flame,
   HeartHandshake,
   Leaf,
+  LocateFixed,
   MapPin,
+  Search,
+  XCircle,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -20,8 +23,13 @@ import PureVegBadge from '../../components/PureVegBadge'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import { WEEKLY_MENU } from '../../data/weeklyMenu'
+import {
+  evaluateDeliveryAvailability,
+  reverseGeocodeNagpur,
+  searchNagpurNominatim,
+} from '../../data/nagpurZones'
 
-const MARATHI_SLOGANS = [
+const getMarathiSlogans = (kitchenArea) => [
   {
     id: 'brahma',
     marathi: 'अन्न हे पूर्णब्रह्म',
@@ -33,7 +41,7 @@ const MARATHI_SLOGANS = [
     id: 'mauli',
     marathi: 'माऊलीच्या हातची घरगुती चव',
     translit: 'Maulichya Hatchi Gharguti Chav',
-    meaning: 'The warmth of a Maharashtrian home kitchen, packed hot from Dharampeth twice every day.',
+    meaning: `The warmth of a Maharashtrian home kitchen, packed hot from ${kitchenArea} twice every day.`,
     tag: 'Nagpur Heritage',
   },
   {
@@ -47,7 +55,7 @@ const MARATHI_SLOGANS = [
     id: 'shuddha',
     marathi: 'शुद्ध शाकाहारी, वेळेवर घरी',
     translit: 'Shuddha Shakahari, Velevar Ghari',
-    meaning: '100% pure vegetarian meals arriving reliably across 22 Nagpur neighborhoods.',
+    meaning: '100% pure vegetarian meals arriving reliably across Nagpur neighborhoods.',
     tag: 'Pure Veg & On-Time',
   },
 ]
@@ -63,17 +71,25 @@ const fadeUp = {
 
 export default function Home() {
   const { isLoggedIn } = useAuth()
-  const { settings } = useErp()
+  const { settings, deliveryZones, activeDeliveryZones } = useErp()
   const [sloganIdx, setSloganIdx] = useState(0)
+  const kitchenAreaName = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
+  const kitchenFullLabel = settings.kitchenHubLabel || 'Dharampeth, Nagpur'
+  const marathiSlogans = getMarathiSlogans(kitchenAreaName)
+  const [areaQuery, setAreaQuery] = useState('')
+  const [checkingLoc, setCheckingLoc] = useState(false)
+  const [searchingArea, setSearchingArea] = useState(false)
+  const [areaCheck, setAreaCheck] = useState(null)
+  const [areaCheckErr, setAreaCheckErr] = useState('')
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setSloganIdx((prev) => (prev + 1) % MARATHI_SLOGANS.length)
+      setSloganIdx((prev) => (prev + 1) % marathiSlogans.length)
     }, 4500)
     return () => clearInterval(timer)
   }, [])
 
-  const currentSlogan = MARATHI_SLOGANS[sloganIdx]
+  const currentSlogan = marathiSlogans[sloganIdx]
 
   return (
     <div className="overflow-x-hidden">
@@ -92,7 +108,7 @@ export default function Home() {
               <PureVegBadge label="100% Pure Veg Kitchen" />
               <span className="inline-flex items-center gap-1.5 rounded-full border border-spice-200 bg-spice-50 px-3 py-1 text-xs font-semibold text-spice-700">
                 <MapPin className="h-3.5 w-3.5" />
-                22 Nagpur Zones
+                {activeDeliveryZones.length} Nagpur Zones
               </span>
             </motion.div>
 
@@ -114,7 +130,7 @@ export default function Home() {
               custom={0.16}
               className="max-w-xl text-base leading-relaxed text-stone-600 sm:text-lg"
             >
-              Daily Lunch &amp; Dinner tiffins cooked fresh in our Dharampeth vegetarian kitchen. Zero preservatives, flexible skip &amp; pause controls, and transparent UPI billing.
+              Daily Lunch &amp; Dinner tiffins cooked fresh in our {kitchenFullLabel} vegetarian kitchen. Zero preservatives, flexible skip &amp; pause controls, and transparent UPI billing.
             </motion.p>
 
             <motion.div
@@ -136,6 +152,129 @@ export default function Home() {
                 </Button>
               </Link>
             </motion.div>
+
+            {/* Quick OpenStreetMap + GPS Delivery Availability Checker */}
+            <div className="rounded-2xl border border-stone-200 bg-white/95 p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                  Check Delivery Availability (OpenStreetMap)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAreaCheckErr('')
+                    if (!navigator.geolocation) {
+                      setAreaCheckErr('GPS not supported in this browser.')
+                      return
+                    }
+                    setCheckingLoc(true)
+                    navigator.geolocation.getCurrentPosition(
+                      async (pos) => {
+                        const lat = Number(pos.coords.latitude.toFixed(6))
+                        const lng = Number(pos.coords.longitude.toFixed(6))
+                        const geo = await reverseGeocodeNagpur(lat, lng, deliveryZones)
+                        setAreaCheck(
+                          evaluateDeliveryAvailability({
+                            lat,
+                            lng,
+                            displayName: geo.address,
+                            addressDetails: geo.addressDetails,
+                            zones: deliveryZones,
+                          })
+                        )
+                        setCheckingLoc(false)
+                      },
+                      () => {
+                        setCheckingLoc(false)
+                        setAreaCheckErr('Could not access GPS. Search your Nagpur area below.')
+                      },
+                      { enableHighAccuracy: true, timeout: 10000 }
+                    )
+                  }}
+                  disabled={checkingLoc}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60"
+                >
+                  <LocateFixed className="h-3.5 w-3.5" />
+                  {checkingLoc ? 'Detecting...' : 'Use Current Location'}
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (!areaQuery.trim()) return
+                  setSearchingArea(true)
+                  setAreaCheckErr('')
+                  try {
+                    const res = await searchNagpurNominatim(areaQuery, { restrictToNagpur: false })
+                    if (!res.length) {
+                      setAreaCheckErr('Location not found on OpenStreetMap.')
+                    } else {
+                      setAreaCheck(
+                        evaluateDeliveryAvailability({
+                          lat: res[0].lat,
+                          lng: res[0].lng,
+                          displayName: res[0].displayName,
+                          addressDetails: res[0].addressDetails,
+                          zones: deliveryZones,
+                        })
+                      )
+                    }
+                  } catch {
+                    setAreaCheckErr('Map search unavailable right now.')
+                  } finally {
+                    setSearchingArea(false)
+                  }
+                }}
+                className="mt-2.5 flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={areaQuery}
+                  onChange={(e) => setAreaQuery(e.target.value)}
+                  placeholder="Enter area, landmark, or pincode (e.g. Dharampeth, VNIT, 440010)"
+                  className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:border-brand-500 focus:outline-none"
+                />
+                <Button type="submit" size="sm" variant="secondary" loading={searchingArea}>
+                  <Search className="h-3.5 w-3.5" />
+                  Check
+                </Button>
+              </form>
+
+              {areaCheckErr && <p className="mt-2 text-xs text-amber-700">{areaCheckErr}</p>}
+
+              {areaCheck && (
+                <div
+                  className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    areaCheck.isAvailable
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-rose-200 bg-rose-50 text-rose-900'
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {areaCheck.isAvailable ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    )}
+                    <div>
+                      <p className="font-semibold">
+                        {areaCheck.isAvailable
+                          ? `Available in ${areaCheck.zone?.name} (Lunch ${areaCheck.zone?.etaLunch} · Dinner ${areaCheck.zone?.etaDinner})`
+                          : 'Outside current delivery zones'}
+                      </p>
+                      <p className="text-[11px] opacity-85">{areaCheck.reason}</p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/areas"
+                    className="font-semibold underline hover:opacity-80"
+                  >
+                    View on Map →
+                  </Link>
+                </div>
+              )}
+            </div>
 
             {/* Operational Highlights */}
             <motion.div
@@ -242,7 +381,7 @@ export default function Home() {
               {/* Interactive Slogan Selector Pills */}
               <div className="relative mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-5">
                 <div className="flex items-center gap-2">
-                  {MARATHI_SLOGANS.map((s, idx) => (
+                  {marathiSlogans.map((s, idx) => (
                     <button
                       key={s.id}
                       type="button"
@@ -255,7 +394,7 @@ export default function Home() {
                   ))}
                 </div>
                 <span className="text-xs font-medium text-emerald-100/80">
-                  {sloganIdx + 1} / {MARATHI_SLOGANS.length} · Tap to read
+                  {sloganIdx + 1} / {marathiSlogans.length} · Tap to read
                 </span>
               </div>
 
@@ -273,7 +412,7 @@ export default function Home() {
                 </div>
                 <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs">
                   <Truck className="mx-auto h-4 w-4 text-turmeric-400" />
-                  <p className="mt-1.5 text-xs font-bold text-white">22 Zones</p>
+                  <p className="mt-1.5 text-xs font-bold text-white">{activeDeliveryZones.length} Zones</p>
                   <p className="text-[10px] text-emerald-100/80">Across Nagpur</p>
                 </div>
               </div>
@@ -285,7 +424,7 @@ export default function Home() {
               className="mt-3 inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-800 shadow-sm lg:absolute lg:-bottom-4 lg:left-6"
             >
               <MapPin className="h-3.5 w-3.5 text-brand-600" />
-              Dharampeth Central Kitchen · OpenStreetMap Verified
+              {kitchenAreaName} Central Kitchen · OpenStreetMap Verified
             </motion.div>
           </div>
         </div>
@@ -303,7 +442,7 @@ export default function Home() {
             </h2>
           </div>
           <Link to="/areas" className="text-sm font-semibold text-brand-700 hover:underline">
-            Explore 22 Nagpur zones →
+            Explore {activeDeliveryZones.length} Nagpur zones →
           </Link>
         </div>
 
@@ -312,7 +451,7 @@ export default function Home() {
             {
               icon: Leaf,
               title: '100% Pure Veg Utensils & Prep',
-              desc: 'Strictly vegetarian kitchen in Dharampeth using fresh market vegetables, filtered cooking oil, and separate tiffin packing lines.',
+              desc: `Strictly vegetarian kitchen in ${kitchenAreaName} using fresh market vegetables, filtered cooking oil, and separate tiffin packing lines.`,
             },
             {
               icon: Utensils,
@@ -327,7 +466,7 @@ export default function Home() {
             {
               icon: MapPin,
               title: 'OpenStreetMap Nagpur Pinning',
-              desc: 'Pin your hostel gate, flat, or office in Dharampeth, Manish Nagar, Sitabuldi, or Hingna Road for zero-confusion drops.',
+              desc: `Pin your hostel gate, flat, or office near ${kitchenAreaName} or across Nagpur for zero-confusion drops.`,
             },
             {
               icon: CheckCircle2,

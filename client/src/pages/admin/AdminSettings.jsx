@@ -1,26 +1,21 @@
 import { useEffect, useState } from 'react'
-import { MapPin, Plus, Trash2 } from 'lucide-react'
+import { CheckCircle2, ExternalLink, LocateFixed, Map, MapPin, Plus, Search, Trash2 } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Input from '../../components/ui/Input'
+import Modal from '../../components/ui/Modal'
 import Select from '../../components/ui/Select'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
-
-const HUB_OPTIONS = [
-  { value: 'West Nagpur', label: 'West Nagpur' },
-  { value: 'Central Nagpur', label: 'Central Nagpur' },
-  { value: 'North-Central Nagpur', label: 'North-Central Nagpur' },
-  { value: 'South-West Nagpur', label: 'South-West Nagpur' },
-  { value: 'South Nagpur', label: 'South Nagpur' },
-  { value: 'South-East Nagpur', label: 'South-East Nagpur' },
-  { value: 'East Nagpur', label: 'East Nagpur' },
-  { value: 'North Nagpur', label: 'North Nagpur' },
-  { value: 'North-West Nagpur', label: 'North-West Nagpur' },
-  { value: 'West Industrial', label: 'West Industrial' },
-]
+import {
+  NAGPUR_CENTER,
+  getOsmEmbedUrl,
+  getOsmPlaceUrl,
+  reverseGeocodeNagpur,
+  searchNagpurNominatim,
+} from '../../data/nagpurZones'
 
 export default function AdminSettings() {
   const { user } = useAuth()
@@ -32,14 +27,32 @@ export default function AdminSettings() {
   const [form, setForm] = useState(settings)
   const [zoneForm, setZoneForm] = useState({
     name: '',
-    hub: 'West Nagpur',
     pincode: '440010',
     etaLunch: '12:45 PM',
     etaDinner: '8:15 PM',
     rider: 'Ramesh Kawale',
-    lat: '21.1458',
-    lng: '79.0882',
+    lat: NAGPUR_CENTER.lat,
+    lng: NAGPUR_CENTER.lng,
+    mapPinned: false,
+    pinnedLabel: '',
   })
+
+  // Interactive OpenStreetMap Location Picker Modal state ('zone' | 'kitchen')
+  const [mapModalOpen, setMapModalOpen] = useState(false)
+  const [mapPickerTarget, setMapPickerTarget] = useState('zone')
+  const [mapSearchQuery, setMapSearchQuery] = useState('')
+  const [mapSearching, setMapSearching] = useState(false)
+  const [mapLocating, setMapLocating] = useState(false)
+  const [mapResults, setMapResults] = useState([])
+  const [mapError, setMapError] = useState('')
+  const [draftPin, setDraftPin] = useState({
+    lat: NAGPUR_CENTER.lat,
+    lng: NAGPUR_CENTER.lng,
+    label: 'Dharampeth, Nagpur',
+    suggestedName: '',
+    suggestedPincode: '',
+  })
+
   const [staffForm, setStaffForm] = useState({
     name: '',
     mobile: '',
@@ -50,6 +63,137 @@ export default function AdminSettings() {
   useEffect(() => {
     setForm(settings)
   }, [settings])
+
+  const openMapPicker = (target = 'zone') => {
+    setMapPickerTarget(target)
+    setMapError('')
+    setMapResults([])
+    if (target === 'kitchen') {
+      setMapSearchQuery(form.kitchenHubLabel || form.kitchenAddress || '')
+      setDraftPin({
+        lat: Number(form.kitchenLat) || NAGPUR_CENTER.lat,
+        lng: Number(form.kitchenLng) || NAGPUR_CENTER.lng,
+        label: form.kitchenAddress || form.kitchenHubLabel || 'Dharampeth, Nagpur',
+        suggestedName: form.kitchenHubLabel || '',
+        suggestedPincode: '',
+      })
+    } else {
+      setMapSearchQuery(zoneForm.name || '')
+      setDraftPin({
+        lat: Number(zoneForm.lat) || NAGPUR_CENTER.lat,
+        lng: Number(zoneForm.lng) || NAGPUR_CENTER.lng,
+        label: zoneForm.pinnedLabel || zoneForm.name || 'Dharampeth, Nagpur',
+        suggestedName: zoneForm.name || '',
+        suggestedPincode: zoneForm.pincode || '',
+      })
+    }
+    setMapModalOpen(true)
+  }
+
+  const handleMapSearch = async (e) => {
+    if (e) e.preventDefault()
+    if (!mapSearchQuery.trim()) return
+    setMapSearching(true)
+    setMapError('')
+    try {
+      const matches = await searchNagpurNominatim(mapSearchQuery, { restrictToNagpur: false })
+      setMapResults(matches)
+      if (matches.length === 0) {
+        setMapError('No matching location found on OpenStreetMap. Try a nearby landmark or pincode.')
+      } else {
+        const first = matches[0]
+        const addr = first.addressDetails || {}
+        const locality =
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.city_district ||
+          addr.town ||
+          first.displayName.split(',')[0] ||
+          ''
+        setDraftPin({
+          lat: first.lat,
+          lng: first.lng,
+          label: first.displayName,
+          suggestedName: locality.trim(),
+          suggestedPincode: (addr.postcode || '').trim(),
+        })
+      }
+    } catch {
+      setMapError('OpenStreetMap search is temporarily unavailable.')
+    } finally {
+      setMapSearching(false)
+    }
+  }
+
+  const handleMapCurrentGps = () => {
+    setMapError('')
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setMapError('GPS location is not supported in your browser.')
+      return
+    }
+    setMapLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const gpsLat = Number(pos.coords.latitude.toFixed(6))
+        const gpsLng = Number(pos.coords.longitude.toFixed(6))
+        const geo = await reverseGeocodeNagpur(gpsLat, gpsLng, deliveryZones)
+        const addr = geo.addressDetails || {}
+        const locality =
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.city_district ||
+          geo.address.split(',')[0] ||
+          ''
+        setDraftPin({
+          lat: gpsLat,
+          lng: gpsLng,
+          label: geo.address,
+          suggestedName: locality.trim(),
+          suggestedPincode: (addr.postcode || '').trim(),
+        })
+        setMapResults([])
+        setMapLocating(false)
+      },
+      (err) => {
+        setMapLocating(false)
+        setMapError(
+          err.code === 1
+            ? 'Location permission denied. Please allow browser location access.'
+            : 'Could not detect current GPS location.'
+        )
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    )
+  }
+
+  const handleConfirmMapPin = () => {
+    if (mapPickerTarget === 'kitchen') {
+      const hubText = draftPin.suggestedName
+        ? `${draftPin.suggestedName}, Nagpur`
+        : draftPin.label.split(',').slice(0, 2).join(',').trim()
+      setForm((prev) => ({
+        ...prev,
+        kitchenHubLabel: hubText || prev.kitchenHubLabel,
+        kitchenAddress: draftPin.label || prev.kitchenAddress,
+        kitchenLat: Number(draftPin.lat),
+        kitchenLng: Number(draftPin.lng),
+      }))
+      setMapModalOpen(false)
+      success('Central Kitchen location pinned! Click "Save Policies & Kitchen Location" to publish.')
+      return
+    }
+    setZoneForm((prev) => ({
+      ...prev,
+      name: prev.name.trim() || draftPin.suggestedName || prev.name,
+      pincode: draftPin.suggestedPincode || prev.pincode,
+      lat: Number(draftPin.lat),
+      lng: Number(draftPin.lng),
+      mapPinned: true,
+      pinnedLabel: draftPin.label,
+    }))
+    setMapModalOpen(false)
+    success('Map location pinned for availability area!')
+  }
 
   const handleSavePolicies = (e) => {
     e.preventDefault()
@@ -76,7 +220,7 @@ export default function AdminSettings() {
     }
   }
 
-  const handleAddZone = (e) => {
+  const handleAddZone = async (e) => {
     e.preventDefault()
     const cleanName = zoneForm.name.trim()
     if (!cleanName) return
@@ -84,16 +228,29 @@ export default function AdminSettings() {
       error(`${cleanName} is already listed in availability areas.`)
       return
     }
+    let resolvedLat = Number(zoneForm.lat) || NAGPUR_CENTER.lat
+    let resolvedLng = Number(zoneForm.lng) || NAGPUR_CENTER.lng
+    if (!zoneForm.mapPinned) {
+      try {
+        const osmMatches = await searchNagpurNominatim(`${cleanName} ${zoneForm.pincode || ''}`)
+        if (osmMatches.length > 0) {
+          resolvedLat = osmMatches[0].lat
+          resolvedLng = osmMatches[0].lng
+        }
+      } catch {
+        // Fallback to default Nagpur center if Nominatim is offline
+      }
+    }
     const newZone = {
       id: `zone-${Date.now()}`,
       name: cleanName,
-      hub: zoneForm.hub || 'Nagpur',
+      hub: 'Nagpur',
       pincode: (zoneForm.pincode || '440010').trim(),
       etaLunch: (zoneForm.etaLunch || '12:45 PM').trim(),
       etaDinner: (zoneForm.etaDinner || '8:15 PM').trim(),
       rider: (zoneForm.rider || 'Assigned Rider').trim(),
-      lat: Number(zoneForm.lat) || 21.1458,
-      lng: Number(zoneForm.lng) || 79.0882,
+      lat: resolvedLat,
+      lng: resolvedLng,
       available: true,
     }
     const nextZones = [...deliveryZones, newZone]
@@ -108,13 +265,14 @@ export default function AdminSettings() {
       success(`Added "${cleanName}" to delivery availability areas!`)
       setZoneForm({
         name: '',
-        hub: zoneForm.hub,
         pincode: '440010',
         etaLunch: '12:45 PM',
         etaDinner: '8:15 PM',
         rider: 'Ramesh Kawale',
-        lat: '21.1458',
-        lng: '79.0882',
+        lat: NAGPUR_CENTER.lat,
+        lng: NAGPUR_CENTER.lng,
+        mapPinned: false,
+        pinnedLabel: '',
       })
     } catch (err) {
       error(err.message)
@@ -238,18 +396,31 @@ export default function AdminSettings() {
         <div className="grid gap-4 sm:grid-cols-3">
           <Input
             label="Kitchen Area / Hub Label"
-            placeholder="e.g. Dharampeth, Nagpur"
+            placeholder="e.g. Rameshwari Chowk, Nagpur"
             value={form.kitchenHubLabel || ''}
             onChange={(e) => setForm({ ...form, kitchenHubLabel: e.target.value })}
           />
           <div className="sm:col-span-2">
             <Input
               label="Central Kitchen Full Address"
-              placeholder="e.g. Khare Town, Near Shankar Nagar Square, Dharampeth, Nagpur 440010"
+              placeholder="e.g. Rameshwari Chowk, Nagpur, Maharashtra 440027"
               value={form.kitchenAddress || ''}
               onChange={(e) => setForm({ ...form, kitchenAddress: e.target.value })}
             />
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs">
+          <div className="text-stone-600">
+            <strong>Kitchen Coordinates:</strong>{' '}
+            <span className="font-mono">
+              {Number(form.kitchenLat ?? 21.1458).toFixed(4)}, {Number(form.kitchenLng ?? 79.0882).toFixed(4)}
+            </span>
+          </div>
+          <Button type="button" size="sm" variant="secondary" onClick={() => openMapPicker('kitchen')}>
+            <Map className="h-3.5 w-3.5 text-brand-700" />
+            Pin Kitchen Location on Map
+          </Button>
         </div>
 
         <div className="flex flex-col gap-2 pt-1 text-sm text-stone-700">
@@ -282,7 +453,7 @@ export default function AdminSettings() {
             <h2 className="text-base font-bold text-stone-900">Add Availability Area</h2>
           </div>
           <p className="text-xs text-stone-500">
-            Add a new Nagpur locality or pincode where Mauli Mess delivers Lunch &amp; Dinner tiffins.
+            Add a new Nagpur locality or pin the exact location on OpenStreetMap.
           </p>
 
           <Input
@@ -294,18 +465,18 @@ export default function AdminSettings() {
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Sector / Hub"
-              value={zoneForm.hub}
-              onChange={(e) => setZoneForm({ ...zoneForm, hub: e.target.value })}
-              options={HUB_OPTIONS}
-            />
             <Input
               label="Pincode"
               placeholder="440010"
               value={zoneForm.pincode}
               onChange={(e) => setZoneForm({ ...zoneForm, pincode: e.target.value })}
               required
+            />
+            <Input
+              label="Assigned Rider"
+              placeholder="e.g. Ramesh Kawale"
+              value={zoneForm.rider}
+              onChange={(e) => setZoneForm({ ...zoneForm, rider: e.target.value })}
             />
           </div>
 
@@ -324,12 +495,37 @@ export default function AdminSettings() {
             />
           </div>
 
-          <Input
-            label="Assigned Rider"
-            placeholder="e.g. Ramesh Kawale"
-            value={zoneForm.rider}
-            onChange={(e) => setZoneForm({ ...zoneForm, rider: e.target.value })}
-          />
+          {/* Add Location on Map Button & Pinned Status */}
+          <div className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => openMapPicker('zone')}
+              className="w-full"
+            >
+              <Map className="h-4 w-4 text-brand-700" />
+              {zoneForm.mapPinned ? 'Change Location on Map' : 'Add Location on Map'}
+            </Button>
+
+            {zoneForm.mapPinned ? (
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Pinned ({Number(zoneForm.lat).toFixed(4)}, {Number(zoneForm.lng).toFixed(4)})
+                  </span>
+                </div>
+                {zoneForm.pinnedLabel && (
+                  <p className="line-clamp-2 text-[11px] text-stone-600">{zoneForm.pinnedLabel}</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11px] text-stone-500">
+                Pin exact coordinates via OpenStreetMap or GPS for accurate delivery availability checks.
+              </p>
+            )}
+          </div>
 
           <Button type="submit" className="w-full">
             <Plus className="h-4 w-4" />
@@ -364,7 +560,10 @@ export default function AdminSettings() {
                       </Badge>
                     </div>
                     <p className="text-xs text-stone-500">
-                      {zone.hub} · Lunch {zone.etaLunch} · Dinner {zone.etaDinner} · Rider: {zone.rider}
+                      Lunch {zone.etaLunch} · Dinner {zone.etaDinner} · Rider: {zone.rider} ·{' '}
+                      <span className="font-mono">
+                        {Number(zone.lat).toFixed(4)}, {Number(zone.lng).toFixed(4)}
+                      </span>
                     </p>
                   </div>
 
@@ -391,6 +590,142 @@ export default function AdminSettings() {
           </div>
         </div>
       </div>
+
+      {/* Interactive OpenStreetMap Location Picker Modal */}
+      <Modal
+        open={mapModalOpen}
+        onClose={() => setMapModalOpen(false)}
+        title={mapPickerTarget === "kitchen" ? "Pin Central Kitchen on Map (OpenStreetMap)" : "Pin Availability Area on Map (OpenStreetMap)"}
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setMapModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="primary" onClick={handleConfirmMapPin}>
+              <MapPin className="h-4 w-4" />
+              Confirm Map Location
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-1 gap-2">
+              <Input
+                placeholder="Search Nagpur locality, street, or landmark (e.g. MIHAN, VNIT, Somalwada)"
+                value={mapSearchQuery}
+                onChange={(e) => setMapSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleMapSearch()
+                  }
+                }}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleMapSearch}
+                loading={mapSearching}
+              >
+                <Search className="h-4 w-4" />
+                Search
+              </Button>
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleMapCurrentGps}
+              loading={mapLocating}
+            >
+              <LocateFixed className="h-4 w-4 text-brand-700" />
+              {mapLocating ? 'Locating...' : 'Use Current GPS'}
+            </Button>
+          </div>
+
+          {mapError && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{mapError}</p>
+          )}
+
+          {mapResults.length > 0 && (
+            <ul className="max-h-36 divide-y divide-stone-100 overflow-y-auto rounded-lg border border-stone-200 bg-stone-50 text-xs">
+              {mapResults.map((item, idx) => (
+                <li key={idx}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const addr = item.addressDetails || {}
+                      const locality =
+                        addr.suburb ||
+                        addr.neighbourhood ||
+                        addr.city_district ||
+                        addr.town ||
+                        item.displayName.split(',')[0] ||
+                        ''
+                      setDraftPin({
+                        lat: item.lat,
+                        lng: item.lng,
+                        label: item.displayName,
+                        suggestedName: locality.trim(),
+                        suggestedPincode: (addr.postcode || '').trim(),
+                      })
+                      setMapResults([])
+                    }}
+                    className="w-full px-3 py-2 text-left text-stone-700 hover:bg-brand-50 hover:text-brand-800"
+                  >
+                    {item.displayName}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="overflow-hidden rounded-xl border border-stone-200">
+            <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+              <span className="line-clamp-1 font-medium text-stone-800">{draftPin.label}</span>
+              <a
+                href={getOsmPlaceUrl(draftPin.lat, draftPin.lng)}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-2 inline-flex shrink-0 items-center gap-1 font-semibold text-brand-700 hover:underline"
+              >
+                Open in OSM
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+            <iframe
+              title="OpenStreetMap Availability Pin Preview"
+              src={getOsmEmbedUrl(draftPin.lat, draftPin.lng, 0.012)}
+              className="h-64 w-full border-0"
+              loading="lazy"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Latitude"
+              type="number"
+              step="any"
+              value={draftPin.lat}
+              onChange={(e) =>
+                setDraftPin((prev) => ({ ...prev, lat: Number(e.target.value) || prev.lat }))
+              }
+            />
+            <Input
+              label="Longitude"
+              type="number"
+              step="any"
+              value={draftPin.lng}
+              onChange={(e) =>
+                setDraftPin((prev) => ({ ...prev, lng: Number(e.target.value) || prev.lng }))
+              }
+            />
+          </div>
+        </div>
+      </Modal>
 
       {/* Staff Management */}
       <div className="grid gap-6 lg:grid-cols-12">

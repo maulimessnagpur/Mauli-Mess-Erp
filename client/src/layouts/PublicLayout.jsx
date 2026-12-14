@@ -44,7 +44,7 @@ export default function PublicLayout() {
     const navigate = useNavigate()
     const [sidebarOpen, setSidebarOpen] = useState(false)
     const { user, isLoggedIn } = useAuth()
-    const { settings, plans } = useErp()
+    const { settings, plans, activeDeliveryZones } = useErp()
 
     useEffect(() => {
         api.get('/health', { baseURL: (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '') }).catch(() => {})
@@ -52,7 +52,7 @@ export default function PublicLayout() {
 
     const [estSlots, setEstSlots] = useState('both')
     const [estSchedule, setEstSchedule] = useState('mon_sat')
-    const [estZoneName, setEstZoneName] = useState('Dharampeth')
+    const [estZoneName, setEstZoneName] = useState('')
 
     const whatsappDigits = (settings.whatsappNumber || settings.supportPhone || '').replace(/\D/g, '')
     const callHref = settings.supportPhone
@@ -75,9 +75,10 @@ export default function PublicLayout() {
         )
     }, [plans, estSlots, estSchedule])
 
+    const zoneOptions = activeDeliveryZones.length > 0 ? activeDeliveryZones : NAGPUR_ZONES
     const selectedZone = useMemo(
-        () => NAGPUR_ZONES.find((z) => z.name === estZoneName) || NAGPUR_ZONES[0],
-        [estZoneName]
+        () => zoneOptions.find((z) => z.name === estZoneName) || zoneOptions[0],
+        [zoneOptions, estZoneName]
     )
 
     const navLinkClass = ({ isActive }) =>
@@ -311,11 +312,11 @@ export default function PublicLayout() {
                                             </label>
                                             <select
                                                 id="sidebar-zone"
-                                                value={estZoneName}
+                                                value={selectedZone?.name || ''}
                                                 onChange={(e) => setEstZoneName(e.target.value)}
                                                 className="w-full rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus:border-brand-500 focus:outline-none"
                                             >
-                                                {NAGPUR_ZONES.map((z) => (
+                                                {zoneOptions.map((z) => (
                                                     <option key={z.id} value={z.name}>
                                                         {z.name} ({z.pincode})
                                                     </option>

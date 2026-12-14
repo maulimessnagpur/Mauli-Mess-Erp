@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -30,8 +31,7 @@ import erpSyncRoutes from './routes/erpSync.js'
 import { errorMiddleware } from './middleware/error.js'
 import { startScheduledJobs } from './services/cronService.js'
 
-// Load environment variables
-dotenv.config({ path: '.env' })
+// Environment variables loaded via 'dotenv/config' at top of file
 
 // Connect to MongoDB
 connectDB()

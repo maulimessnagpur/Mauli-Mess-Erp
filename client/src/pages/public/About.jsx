@@ -5,14 +5,16 @@ import PureVegBadge from '../../components/PureVegBadge'
 import useErp from '../../hooks/useErp'
 
 export default function About() {
-  const { settings } = useErp()
+  const { settings, activeDeliveryZones } = useErp()
+  const kitchenHub = settings.kitchenHubLabel || 'Dharampeth, Nagpur'
+  const kitchenShort = kitchenHub.split(',')[0].trim() || 'Dharampeth'
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <section className="border-b border-stone-200 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-            Dharampeth, Nagpur · Est. 2021
+            {kitchenHub} · Est. 2021
           </span>
           <PureVegBadge />
         </div>
@@ -20,7 +22,7 @@ export default function About() {
           About Mauli Mess
         </h1>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-stone-600">
-          Mauli Mess is a 100% pure-vegetarian kitchen in Dharampeth preparing fresh, homestyle Vidarbha and Maharashtrian Lunch and Dinner tiffins for students around VNIT, Ramdaspeth coaching hubs, Sitabuldi offices, and residential pockets across Nagpur.
+          Mauli Mess is a 100% pure-vegetarian kitchen in {kitchenShort} preparing fresh, homestyle Vidarbha and Maharashtrian Lunch and Dinner tiffins for students, coaching hubs, offices, and residential pockets across Nagpur.
         </p>
       </section>
 
@@ -41,7 +43,7 @@ export default function About() {
             Subscribers track their active cycle, skip or pause meals ahead of cutoff, order extra guest tiffins, and verify UPI payments directly in our customer portal—eliminating WhatsApp confusion and billing disputes.
           </p>
           <div className="mt-4 flex flex-wrap gap-3 text-xs font-medium text-stone-700">
-            <span className="rounded-md bg-stone-100 px-2.5 py-1">22 Nagpur Zones</span>
+            <span className="rounded-md bg-stone-100 px-2.5 py-1">{activeDeliveryZones.length} Nagpur Zones</span>
             <span className="rounded-md bg-stone-100 px-2.5 py-1">OpenStreetMap Pinning</span>
             <span className="rounded-md bg-stone-100 px-2.5 py-1">Direct UPI Verification</span>
           </div>

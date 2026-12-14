@@ -241,6 +241,7 @@ export default function ErpProvider({ children }) {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   )
   const [serverStatus, setServerStatus] = useState('ok') // ok | down
+  const [authSyncError, setAuthSyncError] = useState('')
   const [syncError, setSyncError] = useState('')
   const [isBootstrapping, setIsBootstrapping] = useState(false)
   const [hasBootstrapped, setHasBootstrapped] = useState(false)
@@ -332,6 +333,7 @@ export default function ErpProvider({ children }) {
         const remote = await erpApi.bootstrapErp()
         if (cancelled || !remote) return
         setServerStatus('ok')
+        setAuthSyncError('')
         setSyncError('')
         setState((prev) => {
           const mergedCustomers = Array.isArray(remote.customers) && remote.customers.length > 0
@@ -369,10 +371,14 @@ export default function ErpProvider({ children }) {
         const msg =
           err?.userMessage ||
           'Unable to reach Mauli Mess server. Check your internet connection.'
-        setSyncError(msg)
         if (err?.isOffline) {
+          setSyncError(msg)
           setIsOnline(false)
+        } else if (err?.isAuthError || err?.response?.status === 401) {
+          setServerStatus('ok')
+          setAuthSyncError(msg)
         } else {
+          setSyncError(msg)
           setServerStatus('down')
         }
       } finally {
