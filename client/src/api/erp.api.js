@@ -28,6 +28,11 @@ export const erpApi = {
   cancelRequest: (id) => api.delete(`/requests/${id}`).then((r) => r.data),
 
   getDailyMealSheet: (date) => api.get('/meals/daily', { params: { date } }).then((r) => r.data.data),
+  getAiStatus: (params) => api.get('/meals/ai-status', { params }).then((r) => r.data.data),
+  getKitchenPrepForecast: (params) => api.get('/meals/prep-forecast', { params }).then((r) => r.data.data),
+  nudgeHighRiskMembers: (payload) => api.post('/meals/nudge-high-risk', payload).then((r) => r.data),
+  logShiftSurplus: (payload) => api.post('/meals/shift-surplus', payload).then((r) => r.data),
+  quickConfirmMeal: (payload) => api.post('/meals/quick-confirm', payload).then((r) => r.data),
 
   getDeliveries: (params) => api.get('/deliveries', { params }).then((r) => r.data.data),
   generateDeliveries: (date) => api.post('/deliveries/generate', { date }).then((r) => r.data.data),
@@ -49,7 +54,6 @@ export const erpApi = {
   syncPaymentRecord: (payload) => api.post('/payments/sync', payload).then((r) => r.data.data),
   bootstrapErp: () => api.get('/erp/bootstrap').then((r) => r.data.data),
   dispatchErpAction: (action, payload) => api.post('/erp/action', { action, payload }).then((r) => r.data),
-  submitContactInquiry: (payload) => api.post('/erp/contact', payload).then((r) => r.data),
 
   getFeedback: () => api.get('/feedback').then((r) => r.data.data),
   submitFeedback: (payload) => api.post('/feedback', payload).then((r) => r.data.data),

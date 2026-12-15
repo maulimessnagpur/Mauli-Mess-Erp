@@ -105,6 +105,45 @@ export function findNearestNagpurZone(lat, lng, zones = NAGPUR_ZONES) {
  * Evaluates whether tiffin delivery is available at a given coordinate / OpenStreetMap address
  * against the configured delivery zones list.
  */
+/**
+ * Checks whether a customer has entered a genuine street/house/hostel delivery address
+ * rather than leaving it empty or keeping the bare auto-generated zone placeholder (e.g. "Dharampeth, Nagpur").
+ */
+export function hasValidDeliveryAddress(address, area = '') {
+  const clean = String(address || '').trim()
+  if (clean.length < 8) return false
+
+  const normalized = clean.toLowerCase().replace(/\s+/g, ' ')
+  const cleanArea = String(area || '').trim().toLowerCase()
+
+  const barePlaceholders = new Set([
+    'nagpur',
+    'nagpur, maharashtra',
+    'nagpur, maharashtra, india',
+    ...(cleanArea
+      ? [
+          cleanArea,
+          `${cleanArea}, nagpur`,
+          `${cleanArea} nagpur`,
+          `${cleanArea}, nagpur, maharashtra`,
+        ]
+      : []),
+    ...NAGPUR_ZONES.flatMap((z) => {
+      const zn = z.name.toLowerCase()
+      return [
+        zn,
+        `${zn}, nagpur`,
+        `${zn} nagpur`,
+        `${zn}, nagpur ${z.pincode}`,
+        `${zn}, nagpur, ${z.pincode}`,
+      ]
+    }),
+  ])
+
+  if (barePlaceholders.has(normalized)) return false
+  return true
+}
+
 export function evaluateDeliveryAvailability({
   lat,
   lng,

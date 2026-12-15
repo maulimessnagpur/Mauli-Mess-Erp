@@ -58,25 +58,16 @@ router.post(
   authenticate,
   authorize('super_admin', 'admin', 'manager'),
   asyncHandler(async (req, res) => {
-    const {
-      name,
-      mobile,
-      email = '',
-      area = 'Dharampeth',
-      address = '',
-      deliveryInstructions = '',
-      lat = 21.1458,
-      lng = 79.0882,
-      spicyPreference = 'medium',
-    } = req.body
-    const cleanEmail = email ? String(email).trim().toLowerCase() : undefined
-    const cleanMobile = mobile ? String(mobile).trim() : undefined
-
+    const { name, mobile, email = '', area = 'Dharampeth', address = '', deliveryInstructions = '', lat = 21.1458, lng = 79.0882, spicyPreference = 'medium' } = req.body
+    const cleanMobile = String(mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      return res.status(400).json({ success: false, message: 'A valid 10-digit Indian mobile number is required.' })
+    }
     const user = await User.create({
       clerkId: `cust_${Date.now()}`,
       name,
-      ...(cleanMobile ? { mobile: cleanMobile } : {}),
-      ...(cleanEmail ? { email: cleanEmail } : {}),
+      mobile: cleanMobile,
+      email,
       role: 'customer',
     })
     const customer = await Customer.create({
@@ -113,33 +104,7 @@ router.patch(
   authenticate,
   authorize('super_admin', 'admin', 'manager'),
   asyncHandler(async (req, res) => {
-    const allowed = [
-      'area',
-      'address',
-      'deliveryInstructions',
-      'lat',
-      'lng',
-      'spicyPreference',
-      'dietaryRestrictions',
-      'foodAllergies',
-      'lunchQty',
-      'dinnerQty',
-      'creditAmount',
-      'notes',
-      'isActive',
-      'isBusiness',
-      'businessName',
-      'alternateContact',
-    ]
-    const patch = {}
-    for (const key of allowed) {
-      if (req.body[key] !== undefined) patch[key] = req.body[key]
-    }
-
-    const customer = await Customer.findByIdAndUpdate(req.params.id, patch, {
-      new: true,
-      runValidators: true,
-    })
+    const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true })
     if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' })
     res.json({ success: true, data: customer })
   })

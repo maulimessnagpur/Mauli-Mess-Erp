@@ -133,13 +133,6 @@ export async function triggerSubscriptionConfirmedNotifications({
       })
     }
 
-    if (ownerEmailResult.status === 'rejected') {
-      logger.error('Owner payment-verified email failed', {
-        customerId,
-        error: ownerEmailResult.reason?.message,
-      })
-    }
-
     if (whatsappResult.status === 'rejected') {
       logger.error('Admin WhatsApp alert failed', {
         customerId,

@@ -5,7 +5,6 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
-    index: true,
   },
   name: {
     type: String,
@@ -67,8 +66,6 @@ const userSchema = new mongoose.Schema({
 })
 
 userSchema.index({ role: 1, status: 1 })
-userSchema.index({ mobile: 1 })
-userSchema.index({ clerkId: 1 })
 
 userSchema.pre('save', function (next) {
   this.updatedAt = Date.now()

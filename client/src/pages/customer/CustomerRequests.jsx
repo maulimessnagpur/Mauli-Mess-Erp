@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import CalendarDatePicker from '../../components/ui/CalendarDatePicker'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import useAuth from '../../hooks/useAuth'
@@ -83,28 +84,32 @@ export default function CustomerRequests() {
             value={form.slot}
             onChange={(e) => setForm({ ...form, slot: e.target.value })}
             options={[
-              { value: 'lunch', label: 'Lunch (12:30 PM – 2:30 PM)' },
-              { value: 'dinner', label: 'Dinner (8:00 PM – 10:00 PM)' },
+              { value: 'lunch', label: `Lunch (${settings?.lunchWindow || '12:30 PM – 2:30 PM'})` },
+              { value: 'dinner', label: `Dinner (${settings?.dinnerWindow || '8:00 PM – 10:00 PM'})` },
               { value: 'both', label: 'Both Lunch & Dinner' },
             ]}
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input
+            <CalendarDatePicker
               label={form.type === 'pause' ? 'Start Date' : 'Date'}
-              type="date"
-              min={today}
+              minDate={today}
               value={form.startDate}
-              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+              onChange={(nextStart) =>
+                setForm((prev) => ({
+                  ...prev,
+                  startDate: nextStart,
+                  endDate: prev.endDate < nextStart ? nextStart : prev.endDate,
+                }))
+              }
               required
             />
             {form.type === 'pause' && (
-              <Input
+              <CalendarDatePicker
                 label="Resume / End Date"
-                type="date"
-                min={form.startDate}
+                minDate={form.startDate}
                 value={form.endDate}
-                onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                onChange={(nextEnd) => setForm({ ...form, endDate: nextEnd })}
                 required
               />
             )}

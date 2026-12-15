@@ -26,6 +26,9 @@ const statusColors = {
   delivered: 'green',
   not_delivered: 'red',
   // meals & requests
+  confirmed: 'green',
+  likely_attending: 'blue',
+  high_skip_risk: 'red',
   skipped: 'yellow',
   extra: 'blue',
   approved: 'green',
@@ -39,7 +42,11 @@ const statusColors = {
 
 export default function Badge({ status, color, children, className = '' }) {
   const finalColor = color || statusColors[status] || 'gray'
-  const text = children || (status ? status.replace(/_/g, ' ') : '')
+  const statusLabels = {
+    likely_attending: 'Likely to Eat',
+    high_skip_risk: 'May Skip',
+  }
+  const text = children || statusLabels[status] || (status ? status.replace(/_/g, ' ') : '')
 
   return (
     <span

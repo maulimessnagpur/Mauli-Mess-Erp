@@ -12,39 +12,17 @@ router.get(
   })
 )
 
-const ALLOWED_PLAN_FIELDS = [
-  'name',
-  'description',
-  'slots',
-  'schedule',
-  'durationDays',
-  'price',
-  'badgeText',
-  'features',
-  'sortOrder',
-  'popular',
-  'active',
-]
-
-function pickPlanFields(body = {}) {
-  const out = {}
-  for (const key of ALLOWED_PLAN_FIELDS) {
-    if (body[key] !== undefined) out[key] = body[key]
-  }
-  return out
-}
-
 router.post(
   '/',
   authenticate,
   authorize('super_admin', 'admin'),
   asyncHandler(async (req, res) => {
-    const fields = pickPlanFields(req.body)
-    if (Array.isArray(fields.slots) && fields.slots.includes('breakfast')) {
+    const { slots } = req.body
+    if (Array.isArray(slots) && slots.includes('breakfast')) {
       return res.status(400).json({ success: false, message: 'Only lunch and dinner slots are supported' })
     }
     const plan = await Plan.create({
-      ...fields,
+      ...req.body,
       code: req.body.code || `plan-${Date.now()}`,
     })
     res.status(201).json({ success: true, data: plan })
@@ -56,14 +34,7 @@ router.patch(
   authenticate,
   authorize('super_admin', 'admin'),
   asyncHandler(async (req, res) => {
-    const fields = pickPlanFields(req.body)
-    if (Array.isArray(fields.slots) && fields.slots.includes('breakfast')) {
-      return res.status(400).json({ success: false, message: 'Only lunch and dinner slots are supported' })
-    }
-    const plan = await Plan.findByIdAndUpdate(req.params.id, fields, {
-      new: true,
-      runValidators: true,
-    })
+    const plan = await Plan.findByIdAndUpdate(req.params.id, req.body, { new: true })
     if (!plan) return res.status(404).json({ success: false, message: 'Plan not found' })
     res.json({ success: true, data: plan })
   })

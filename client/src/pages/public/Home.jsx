@@ -199,6 +199,36 @@ export default function Home() {
                 </button>
               </div>
 
+              <div className="mt-2.5">
+                <select
+                  aria-label="Select Nagpur Delivery Zone"
+                  value=""
+                  onChange={(e) => {
+                    const zone = deliveryZones.find((z) => z.name === e.target.value)
+                    if (!zone) return
+                    setAreaQuery(zone.name)
+                    setAreaCheckErr('')
+                    setAreaCheck(
+                      evaluateDeliveryAvailability({
+                        lat: zone.lat,
+                        lng: zone.lng,
+                        displayName: `${zone.name}, Nagpur ${zone.pincode}`,
+                        addressDetails: { suburb: zone.name, postcode: zone.pincode, city: 'Nagpur' },
+                        zones: deliveryZones,
+                      })
+                    )
+                  }}
+                  className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 focus:border-brand-500 focus:outline-none"
+                >
+                  <option value="">-- Select your Nagpur area from dropdown --</option>
+                  {deliveryZones.map((z) => (
+                    <option key={z.id} value={z.name}>
+                      {z.name} ({z.pincode}) {z.available === false ? '— Currently Paused' : '— Available'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <form
                 onSubmit={async (e) => {
                   e.preventDefault()

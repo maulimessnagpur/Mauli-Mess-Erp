@@ -50,19 +50,15 @@ router.patch(
   authenticate,
   authorize('super_admin', 'admin', 'manager'),
   asyncHandler(async (req, res) => {
-    const VALID_STATUSES = ['open', 'in_progress', 'resolved']
-    const patch = { resolvedBy: req.user._id }
-    if (req.body.status !== undefined) {
-      if (!VALID_STATUSES.includes(req.body.status)) {
-        return res.status(400).json({ success: false, message: 'Invalid complaint status' })
-      }
-      patch.status = req.body.status
-    }
-    if (req.body.adminResponse !== undefined) {
-      patch.adminResponse = String(req.body.adminResponse)
-    }
-
-    const doc = await Complaint.findByIdAndUpdate(req.params.id, patch, { new: true })
+    const doc = await Complaint.findByIdAndUpdate(
+      req.params.id,
+      {
+        status: req.body.status,
+        adminResponse: req.body.adminResponse,
+        resolvedBy: req.user._id,
+      },
+      { new: true }
+    )
     if (!doc) return res.status(404).json({ success: false, message: 'Complaint not found' })
     res.json({ success: true, data: doc })
   })

@@ -1,20 +1,25 @@
 import { Link } from 'react-router-dom'
-import { Calendar, CreditCard, MapPin, MessageSquarePlus, Truck, Utensils } from 'lucide-react'
+import { BellRing, Calendar, CheckCircle2, CreditCard, MapPin, MessageSquarePlus, Truck, Utensils } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
+import useToast from '../../hooks/useToast'
 
 export default function CustomerHome() {
   const { user } = useAuth()
   const {
+    settings,
     plans,
     deliveries,
     requests,
     today,
     getCustomerForUser,
     getDailyMealSheet,
+    getKitchenPrepForecast,
+    confirmOrSkipNudgedMeal,
   } = useErp()
+  const { success } = useToast()
 
   const customer = getCustomerForUser(user)
   const plan = plans.find((p) => p.id === customer?.planId)
@@ -22,6 +27,19 @@ export default function CustomerHome() {
   const todaySheet = getDailyMealSheet(today).rows.find((r) => r.customerId === customer?.id)
   const myDeliveries = deliveries.filter((d) => d.customerId === customer?.id && d.date === today)
   const myPendingRequests = requests.filter((r) => r.customerId === customer?.id && r.status === 'pending')
+  const kitchenShort = (settings?.kitchenHubLabel || 'Nagpur').split(',')[0].trim() || 'Nagpur'
+  const lunchForecast = customer
+    ? getKitchenPrepForecast(today, 'lunch').subscriberForecasts.find((s) => s.customerId === customer.id)
+    : null
+  const dinnerForecast = customer
+    ? getKitchenPrepForecast(today, 'dinner').subscriberForecasts.find((s) => s.customerId === customer.id)
+    : null
+  const nudgeSlot =
+    lunchForecast && (lunchForecast.riskTier === 'high_skip_risk' || lunchForecast.nudged) && !lunchForecast.confirmed
+      ? 'lunch'
+      : dinnerForecast && (dinnerForecast.riskTier === 'high_skip_risk' || dinnerForecast.nudged) && !dinnerForecast.confirmed
+        ? 'dinner'
+        : null
 
   if (!customer) return null
 
@@ -58,6 +76,54 @@ export default function CustomerHome() {
         </div>
       </div>
 
+      {nudgeSlot && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="text-sm font-bold text-amber-950">
+                Pre-Cutoff Check: Will you take today’s {nudgeSlot === 'lunch' ? 'Lunch' : 'Dinner'} tiffin?
+              </p>
+              <p className="text-xs text-amber-800">
+                Confirm or skip in one tap before kitchen cutoff so our {kitchenShort} kitchen cooks fresh without food wastage.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              size="sm"
+              onClick={async () => {
+                await confirmOrSkipNudgedMeal({
+                  customerId: customer.id,
+                  dateStr: today,
+                  slot: nudgeSlot,
+                  action: 'confirm',
+                })
+                success(`Locked in today's ${nudgeSlot} tiffin!`)
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Yes, Deliver Tiffin
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await confirmOrSkipNudgedMeal({
+                  customerId: customer.id,
+                  dateStr: today,
+                  slot: nudgeSlot,
+                  action: 'skip',
+                })
+                success(`Marked today's ${nudgeSlot} tiffin as Skipped.`)
+              }}
+            >
+              Skip Today
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-stone-200 bg-white p-4">
@@ -82,7 +148,7 @@ export default function CustomerHome() {
             </span>
             <Badge status={todaySheet?.lunchState === 'none' ? 'inactive' : todaySheet?.lunchState || 'active'} />
           </div>
-          <p className="mt-1 text-xs text-stone-500">12:30 PM – 2:30 PM</p>
+          <p className="mt-1 text-xs text-stone-500">{settings?.lunchWindow || '12:30 PM – 2:30 PM'}</p>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4">
@@ -96,7 +162,7 @@ export default function CustomerHome() {
             </span>
             <Badge status={todaySheet?.dinnerState === 'none' ? 'inactive' : todaySheet?.dinnerState || 'active'} />
           </div>
-          <p className="mt-1 text-xs text-stone-500">8:00 PM – 10:00 PM</p>
+          <p className="mt-1 text-xs text-stone-500">{settings?.dinnerWindow || '8:00 PM – 10:00 PM'}</p>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4">

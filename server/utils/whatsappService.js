@@ -224,8 +224,30 @@ export async function sendAdminWhatsAppAlert(payload) {
   }
 }
 
+export async function sendCustomerWhatsAppMessage(rawPhone, messageBody) {
+  const recipient = normalizeWhatsAppNumber(rawPhone)
+  if (!recipient) {
+    return { sent: false, skipped: true, reason: 'invalid_phone' }
+  }
+  if (!process.env.WHATSAPP_API_TOKEN || !process.env.WHATSAPP_PHONE_ID) {
+    return { sent: false, skipped: true, reason: 'whatsapp_not_configured' }
+  }
+  const provider = (process.env.WHATSAPP_PROVIDER || 'meta').toLowerCase().trim()
+  try {
+    const res =
+      provider === 'twilio'
+        ? await sendViaTwilioApi(recipient, messageBody)
+        : await sendViaMetaCloudApi(recipient, messageBody)
+    return { sent: true, ...res }
+  } catch (err) {
+    logger.warn('Customer WhatsApp nudge failed', { recipient, error: err.message })
+    return { sent: false, error: err.message }
+  }
+}
+
 export default {
   sendAdminWhatsAppAlert,
+  sendCustomerWhatsAppMessage,
   formatAdminSubscriptionAlert,
   resolveAdminWhatsAppRecipients,
   normalizeWhatsAppNumber,

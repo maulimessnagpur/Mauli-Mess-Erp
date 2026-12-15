@@ -1,4 +1,9 @@
+import useErp from '../../hooks/useErp'
+
 export default function Terms() {
+  const { settings } = useErp()
+  const lunchWin = settings?.lunchWindow || '12:30 PM – 2:30 PM'
+  const dinnerWin = settings?.dinnerWindow || '8:00 PM – 10:00 PM'
   return (
     <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-10">
@@ -11,7 +16,7 @@ export default function Terms() {
           <section>
             <h2 className="text-base font-bold text-stone-900">1. Service Scope (Lunch &amp; Dinner)</h2>
             <p className="mt-2">
-              Mauli Mess operates home-style Lunch (12:30 PM – 2:30 PM) and Dinner (8:00 PM – 10:00 PM) tiffin subscriptions across designated Nagpur delivery zones.
+              Mauli Mess operates home-style Lunch ({lunchWin}) and Dinner ({dinnerWin}) tiffin subscriptions across designated Nagpur delivery zones.
             </p>
           </section>
 

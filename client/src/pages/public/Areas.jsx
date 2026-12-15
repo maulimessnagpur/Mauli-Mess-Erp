@@ -191,6 +191,35 @@ export default function Areas() {
             or
           </span>
 
+          <select
+            aria-label="Select Nagpur Delivery Area"
+            value={currentZone?.name || ''}
+            onChange={(e) => {
+              const picked = deliveryZones.find((z) => z.name === e.target.value)
+              if (!picked) return
+              setSearchError('')
+              setNominatimQuery(picked.name)
+              applyLocationCheck({
+                lat: picked.lat,
+                lng: picked.lng,
+                displayName: `${picked.name}, Nagpur ${picked.pincode}`,
+                addressDetails: { suburb: picked.name, postcode: picked.pincode, city: 'Nagpur' },
+              })
+            }}
+            className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 focus:border-brand-500 focus:outline-none"
+          >
+            <option value="" disabled>Select Nagpur Area...</option>
+            {deliveryZones.map((z) => (
+              <option key={z.id} value={z.name}>
+                {z.name} ({z.pincode}) {z.available === false ? '— Paused' : ''}
+              </option>
+            ))}
+          </select>
+
+          <span className="text-center text-xs font-medium uppercase tracking-wider text-stone-400">
+            or
+          </span>
+
           <form onSubmit={handleSearchStreet} className="flex flex-1 gap-2">
             <Input
               placeholder="Enter street, college, office, or pincode (e.g. VNIT, MIHAN, Sitabuldi, 440010)"

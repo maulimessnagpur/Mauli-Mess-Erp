@@ -3,7 +3,7 @@ export const WEEKLY_MENU = [
   {
     day: 'Monday',
     lunch: {
-      main: 'Varhadi Dal Fry, Jeera Rice, 4 Phulkas, Aloo Gobi Bhaji',
+      main: 'Varhadi Dal Fry, Jeera Rice, 5 Rotis, Aloo Gobi Bhaji',
       sides: 'Koshimbir, Mango Pickle, Papad',
     },
     dinner: {
@@ -14,22 +14,22 @@ export const WEEKLY_MENU = [
   {
     day: 'Tuesday',
     lunch: {
-      main: 'Toor Dal Tadka, Steamed Rice, 4 Phulkas, Matar Paneer',
+      main: 'Toor Dal Tadka, Steamed Rice, 5 Rotis, Matar Paneer',
       sides: 'Onion-Tomato Salad, Lemon Wedge',
     },
     dinner: {
-      main: 'Chana Masala, 4 Chapati, Pulao, Boondi Raita',
+      main: 'Chana Masala, 5 Rotis, Pulao, Boondi Raita',
       sides: 'Green Chutney, Papad',
     },
   },
   {
     day: 'Wednesday',
     lunch: {
-      main: 'Patodi Rassa (Nagpur Special), Rice, 4 Phulkas, Dry Methi Sabzi',
+      main: 'Patodi Rassa (Nagpur Special), Rice, 5 Rotis, Dry Methi Sabzi',
       sides: 'Thecha, Onion Slices, Buttermilk',
     },
     dinner: {
-      main: 'Masoor Dal, Steamed Rice, 4 Phulkas, Bhindi Fry',
+      main: 'Masoor Dal, Steamed Rice, 5 Rotis, Bhindi Fry',
       sides: 'Koshimbir, Pickle',
     },
   },
@@ -40,25 +40,25 @@ export const WEEKLY_MENU = [
       sides: 'Groundnut Chutney, Papad',
     },
     dinner: {
-      main: 'Rajma Masala, Steamed Rice, 4 Phulkas, Cabbage Peas',
+      main: 'Rajma Masala, Steamed Rice, 5 Rotis, Cabbage Peas',
       sides: 'Cucumber Salad, Sweet Curd',
     },
   },
   {
     day: 'Friday',
     lunch: {
-      main: 'Saoji Paneer (Mild Home-Style), Dal Tadka, Rice, 4 Phulkas',
+      main: 'Saoji Paneer (Mild Home-Style), Dal Tadka, Rice, 5 Rotis',
       sides: 'Onion Salad, Roasted Papad',
     },
     dinner: {
-      main: 'Mixed Veg Curry, 4 Phulkas, Veg Tawa Pulao',
+      main: 'Mixed Veg Curry, 5 Rotis, Veg Tawa Pulao',
       sides: 'Raita, Mango Pickle',
     },
   },
   {
     day: 'Saturday',
     lunch: {
-      main: 'Pithla, Steamed Rice, 4 Phulkas, Bhendi Masala, Sheera',
+      main: 'Pithla, Steamed Rice, 5 Rotis, Bhendi Masala, Sheera',
       sides: 'Lasun Chutney, Papad',
     },
     dinner: {

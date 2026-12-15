@@ -72,7 +72,7 @@ app.use(helmet({
 // CORS configuration
 app.use(cors({
   origin: process.env.NODE_ENV === 'production'
-    ? [process.env.CLIENT_URL].filter(Boolean)
+    ? [process.env.CLIENT_URL, 'https://yourdomain.com', 'https://www.yourdomain.com'].filter(Boolean)
     : ['http://localhost:5173', 'http://localhost:5174'],
   credentials: true
 }))
@@ -85,8 +85,14 @@ app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true, limit: '10mb' }))
 app.use('/uploads', express.static('uploads'))
 
-// Clerk Express session & auth middleware
-app.use(clerkMiddleware())
+// Clerk Express session & auth middleware (with 60s clock-skew tolerance for local Windows/Mac dev)
+app.use(
+  clerkMiddleware({
+    publishableKey: process.env.CLERK_PUBLISHABLE_KEY?.trim(),
+    secretKey: process.env.CLERK_SECRET_KEY?.trim(),
+    clockSkewInMs: 60000,
+  })
+)
 
 // Request logging (only in development)
 if (process.env.NODE_ENV !== 'production') {
@@ -122,6 +128,7 @@ app.use('/api/v1/plans', planRoutes)
 app.use('/api/v1/memberships', membershipRoutes)
 app.use('/api/v1/requests', requestRoutes)
 app.use('/api/v1/meals', mealRoutes)
+app.use('/api/kitchen', mealRoutes)
 app.use('/api/v1/deliveries', deliveryRoutes)
 app.use('/api/v1/payments', paymentRoutes)
 app.use('/api/v1/reports', reportRoutes)

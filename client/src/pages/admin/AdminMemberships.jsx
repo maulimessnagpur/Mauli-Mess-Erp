@@ -1,13 +1,21 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import CalendarDatePicker, { formatReadableDate } from '../../components/ui/CalendarDatePicker'
 import Input from '../../components/ui/Input'
 import Modal from '../../components/ui/Modal'
 import Select from '../../components/ui/Select'
 import Table from '../../components/ui/Table'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
+
+function addDaysIso(isoStr, days) {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return ''
+  const d = new Date(`${isoStr}T12:00:00`)
+  d.setDate(d.getDate() + Number(days || 0))
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export default function AdminMemberships() {
   const { customers, plans, today, assignOrRenewMembership } = useErp()
@@ -21,11 +29,21 @@ export default function AdminMemberships() {
     statusFilter === 'all' ? true : c.membershipStatus === statusFilter
   )
 
+  const selectedRenewPlan = useMemo(
+    () => plans.find((p) => p.id === renewForm.planId) || null,
+    [plans, renewForm.planId]
+  )
+
+  const previewEndDate = useMemo(() => {
+    if (!selectedRenewPlan || !renewForm.startDate) return ''
+    return addDaysIso(renewForm.startDate, selectedRenewPlan.durationDays || 30)
+  }, [selectedRenewPlan, renewForm.startDate])
+
   const openRenew = (customer) => {
     setRenewModal(customer)
     setRenewForm({
-      planId: customer.planId,
-      startDate: today,
+      planId: customer.planId || plans[0]?.id || '',
+      startDate: customer.startDate || today,
       adjustment: 0,
       reason: '',
     })
@@ -121,11 +139,10 @@ export default function AdminMemberships() {
             options={plans.map((p) => ({ value: p.id, label: `${p.name} — ₹${p.price}` }))}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input
-              label="Start Date"
-              type="date"
+            <CalendarDatePicker
+              label="Tiffin Start Date"
               value={renewForm.startDate}
-              onChange={(e) => setRenewForm({ ...renewForm, startDate: e.target.value })}
+              onChange={(nextDate) => setRenewForm({ ...renewForm, startDate: nextDate })}
               required
             />
             <Input
@@ -135,6 +152,19 @@ export default function AdminMemberships() {
               onChange={(e) => setRenewForm({ ...renewForm, adjustment: Number(e.target.value) })}
             />
           </div>
+          {previewEndDate && (
+            <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-600">
+              Cycle dates:{' '}
+              <span className="font-semibold text-stone-900">
+                {formatReadableDate(renewForm.startDate)}
+              </span>{' '}
+              →{' '}
+              <span className="font-semibold text-stone-900">
+                {formatReadableDate(previewEndDate)}
+              </span>{' '}
+              ({selectedRenewPlan?.durationDays || 30} days)
+            </p>
+          )}
           <Input
             label="Adjustment Reason (Optional)"
             placeholder="e.g. Discount for pause days"

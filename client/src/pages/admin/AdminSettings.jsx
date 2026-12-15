@@ -5,12 +5,14 @@ import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Input from '../../components/ui/Input'
 import Modal from '../../components/ui/Modal'
+import ClockTimePicker, { TimeRangeClockPicker } from '../../components/ui/ClockTimePicker'
 import Select from '../../components/ui/Select'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 import {
   NAGPUR_CENTER,
+  NAGPUR_ZONES,
   getOsmEmbedUrl,
   getOsmPlaceUrl,
   reverseGeocodeNagpur,
@@ -57,7 +59,7 @@ export default function AdminSettings() {
     name: '',
     mobile: '',
     role: 'delivery',
-    area: 'Dharampeth, Sitabuldi',
+    area: deliveryZones[0]?.name || 'Dharampeth',
   })
 
   useEffect(() => {
@@ -205,6 +207,8 @@ export default function AdminSettings() {
           skipDayPolicy: form.skipDayPolicy,
           pauseApprovalRequired: Boolean(form.pauseApprovalRequired),
           screenshotRequired: Boolean(form.screenshotRequired),
+          lunchWindow: (form.lunchWindow || '12:30 PM – 2:30 PM').trim(),
+          dinnerWindow: (form.dinnerWindow || '8:00 PM – 10:00 PM').trim(),
           supportPhone: (form.supportPhone || '').trim(),
           whatsappNumber: (form.whatsappNumber || '').trim(),
           kitchenHubLabel: (form.kitchenHubLabel || 'Dharampeth, Nagpur').trim(),
@@ -323,9 +327,14 @@ export default function AdminSettings() {
 
   const handleAddStaff = (e) => {
     e.preventDefault()
-    addStaffMember(staffForm)
+    const cleanMobile = String(staffForm.mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      error('Please enter a valid 10-digit Indian mobile number.')
+      return
+    }
+    addStaffMember({ ...staffForm, mobile: cleanMobile })
     success(`Added ${staffForm.name} (${staffForm.role})`)
-    setStaffForm({ name: '', mobile: '', role: 'delivery', area: 'Dharampeth, Sitabuldi' })
+    setStaffForm({ name: '', mobile: '', role: 'delivery', area: deliveryZones[0]?.name || 'Dharampeth' })
   }
 
   const activeCount = deliveryZones.filter((z) => z.available !== false).length
@@ -373,6 +382,25 @@ export default function AdminSettings() {
               { value: 'create_credit', label: 'Create Wallet Credit for Next Renewal' },
               { value: 'no_change', label: 'No Price or Date Adjustment' },
             ]}
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TimeRangeClockPicker
+            label="Lunch Window (From – To)"
+            value={form.lunchWindow || '12:30 PM – 2:30 PM'}
+            defaultStart="12:30 PM"
+            defaultEnd="2:30 PM"
+            onChange={(nextRange) => setForm({ ...form, lunchWindow: nextRange })}
+            required
+          />
+          <TimeRangeClockPicker
+            label="Dinner Window (From – To)"
+            value={form.dinnerWindow || '8:00 PM – 10:00 PM'}
+            defaultStart="8:00 PM"
+            defaultEnd="10:00 PM"
+            onChange={(nextRange) => setForm({ ...form, dinnerWindow: nextRange })}
+            required
           />
         </div>
 
@@ -456,6 +484,42 @@ export default function AdminSettings() {
             Add a new Nagpur locality or pin the exact location on OpenStreetMap.
           </p>
 
+          {(() => {
+            const unaddedPresets = NAGPUR_ZONES.filter(
+              (pz) => !deliveryZones.some((dz) => dz.name.toLowerCase() === pz.name.toLowerCase())
+            )
+            if (!unaddedPresets.length) return null
+            return (
+              <Select
+                label="Quick-Pick Nagpur Locality"
+                value={unaddedPresets.some((p) => p.name === zoneForm.name) ? zoneForm.name : ''}
+                onChange={(e) => {
+                  const preset = unaddedPresets.find((p) => p.name === e.target.value)
+                  if (!preset) return
+                  setZoneForm((prev) => ({
+                    ...prev,
+                    name: preset.name,
+                    pincode: preset.pincode,
+                    etaLunch: preset.etaLunch,
+                    etaDinner: preset.etaDinner,
+                    rider: preset.rider,
+                    lat: preset.lat,
+                    lng: preset.lng,
+                    mapPinned: true,
+                    pinnedLabel: `${preset.name}, ${preset.hub}, Nagpur ${preset.pincode}`,
+                  }))
+                }}
+                options={[
+                  { value: '', label: '-- Select standard Nagpur zone (or type custom below) --' },
+                  ...unaddedPresets.map((p) => ({
+                    value: p.name,
+                    label: `${p.name} (${p.hub} · ${p.pincode})`,
+                  })),
+                ]}
+              />
+            )
+          })()}
+
           <Input
             label="Area / Locality Name"
             placeholder="e.g. MIHAN, Somalwada, Khamla"
@@ -481,17 +545,17 @@ export default function AdminSettings() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Input
+            <ClockTimePicker
               label="Lunch ETA"
-              placeholder="12:45 PM"
               value={zoneForm.etaLunch}
-              onChange={(e) => setZoneForm({ ...zoneForm, etaLunch: e.target.value })}
+              fallback="12:45 PM"
+              onChange={(nextTime) => setZoneForm({ ...zoneForm, etaLunch: nextTime })}
             />
-            <Input
+            <ClockTimePicker
               label="Dinner ETA"
-              placeholder="8:15 PM"
               value={zoneForm.etaDinner}
-              onChange={(e) => setZoneForm({ ...zoneForm, etaDinner: e.target.value })}
+              fallback="8:15 PM"
+              onChange={(nextTime) => setZoneForm({ ...zoneForm, etaDinner: nextTime })}
             />
           </div>
 
@@ -739,9 +803,13 @@ export default function AdminSettings() {
           />
           <Input
             label="Mobile Number"
-            pattern="[0-9]{10}"
+            type="tel"
+            inputMode="numeric"
+            pattern="[6-9][0-9]{9}"
+            maxLength={10}
+            placeholder="10-digit mobile number"
             value={staffForm.mobile}
-            onChange={(e) => setStaffForm({ ...staffForm, mobile: e.target.value })}
+            onChange={(e) => setStaffForm({ ...staffForm, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) })}
             required
           />
           <Select
@@ -754,11 +822,17 @@ export default function AdminSettings() {
               ...(isOwner ? [{ value: 'admin', label: 'Admin' }] : []),
             ]}
           />
-          <Input
-            label="Assigned Nagpur Zones"
+          <Select
+            label="Assigned Nagpur Zone"
             value={staffForm.area}
             onChange={(e) => setStaffForm({ ...staffForm, area: e.target.value })}
-            required
+            options={[
+              { value: 'All Nagpur Zones', label: 'All Nagpur Zones' },
+              ...deliveryZones.map((z) => ({
+                value: z.name,
+                label: `${z.name} (${z.pincode})`,
+              })),
+            ]}
           />
           <Button type="submit" className="w-full">Add Staff Member</Button>
         </form>

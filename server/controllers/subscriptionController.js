@@ -4,6 +4,7 @@ import Customer from '../models/Customer.js'
 import Payment from '../models/Payment.js'
 import { asyncHandler } from '../middleware/auth.js'
 import { triggerSubscriptionConfirmedNotifications } from '../services/subscriptionNotificationService.js'
+import { validateCustomerDeliveryEligibility } from '../utils/deliveryAreaCheck.js'
 
 /**
  * GET /api/v1/memberships/mine
@@ -45,12 +46,18 @@ export const purchaseSubscription = asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Customer profile not found' })
   }
 
+  const eligibility = await validateCustomerDeliveryEligibility(customer)
+  if (!eligibility.ok) {
+    return res.status(eligibility.statusCode || 400).json({ success: false, message: eligibility.message })
+  }
+
   const {
     planId,
     startDate = new Date(),
     utrNumber,
     transactionId,
     paymentMethod = 'upi',
+    autoActivate = true,
   } = req.body
 
   const plan = await Plan.findById(planId)
@@ -63,15 +70,15 @@ export const purchaseSubscription = asyncHandler(async (req, res) => {
   end.setDate(end.getDate() + plan.durationDays)
 
   const cleanRef = (utrNumber || transactionId || `${paymentMethod.toUpperCase()}-${Date.now()}`).trim()
+  const isConfirmed = Boolean(autoActivate)
 
-  // Customer self-purchases always remain pending until an Admin/Super Admin verifies the payment
   const membership = await Membership.create({
     customerId: customer._id,
     planId: plan._id,
     startDate: start,
     endDate: end,
     renewalDate: end,
-    status: 'pending',
+    status: isConfirmed ? 'active' : 'pending',
     monthlyCharges: plan.price,
   })
 
@@ -81,10 +88,26 @@ export const purchaseSubscription = asyncHandler(async (req, res) => {
     amount: plan.price,
     type: ['upi', 'cash', 'other'].includes(paymentMethod) ? paymentMethod : 'upi',
     utr: cleanRef,
-    status: 'pending',
-    verifiedAt: null,
+    status: isConfirmed ? 'verified' : 'pending',
+    verifiedAt: isConfirmed ? new Date() : null,
     notes: `Subscription purchase: ${plan.name}`,
   })
+
+  if (isConfirmed) {
+    await Customer.findByIdAndUpdate(customer._id, {
+      lunchQty: plan.slots.includes('lunch') ? 1 : 0,
+      dinnerQty: plan.slots.includes('dinner') ? 1 : 0,
+    })
+
+    // Fire-and-forget non-blocking Email + Admin WhatsApp alerts
+    void triggerSubscriptionConfirmedNotifications({
+      customerId: customer._id,
+      membershipId: membership._id,
+      paymentId: payment._id,
+      utrNumber: cleanRef,
+      amountPaid: plan.price,
+    })
+  }
 
   res.status(201).json({
     success: true,

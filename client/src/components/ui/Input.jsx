@@ -16,6 +16,7 @@ export default function Input({
       {label && (
         <label htmlFor={inputId} className="mb-1 block text-sm font-medium text-gray-700">
           {label}
+          {props.required && <span className="ml-0.5 text-red-500">*</span>}
         </label>
       )}
       <input

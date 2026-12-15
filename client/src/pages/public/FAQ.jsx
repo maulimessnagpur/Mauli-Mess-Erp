@@ -8,7 +8,7 @@ const FAQ_ITEMS = [
   {
     category: 'Meals & Plans',
     question: 'Is Mauli Mess 100% Pure Vegetarian?',
-    answer: 'Yes. Mauli Mess is strictly 100% Pure Veg with dedicated vegetarian prep counters, cooking vessels, and packing lines for Lunch (12:30 PM – 2:30 PM) and Dinner (8:00 PM – 10:00 PM).',
+    answerKey: 'pure_veg',
   },
   {
     category: 'Meals & Plans',
@@ -18,7 +18,7 @@ const FAQ_ITEMS = [
   {
     category: 'Nagpur Delivery',
     question: 'Which Nagpur areas do you deliver to?',
-    answer: 'We deliver across 22 Nagpur zones including Dharampeth, Sitabuldi, Civil Lines, Ramdaspeth, Dhantoli, Sadar, Shankar Nagar, Bajaj Nagar, Laxmi Nagar, Pratap Nagar, Trimurti Nagar, Manish Nagar, Wardhaman Nagar, Jaripatka, Hingna Road, Ambazari, Seminary Hills, Koradi Road, Nandanvan, Besa, Beltarodi, and Hudkeshwar.',
+    answerKey: 'areas',
   },
   {
     category: 'Nagpur Delivery',
@@ -50,14 +50,33 @@ const FAQ_ITEMS = [
 const CATEGORIES = ['All', 'Meals & Plans', 'Nagpur Delivery', 'Skip & Pause', 'UPI Payments']
 
 export default function FAQ() {
-  const { settings } = useErp()
-  const kitchenShort = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
+  const { settings, activeDeliveryZones } = useErp()
+  const kitchenShort = (settings?.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [openIndex, setOpenIndex] = useState(0)
 
+  const resolvedFaqItems = useMemo(() => {
+    const names = activeDeliveryZones.map((z) => z.name)
+    const areaAnswer = names.length
+      ? `We currently deliver across ${names.length} active Nagpur ${names.length === 1 ? 'zone' : 'zones'}: ${names.join(', ')}.`
+      : 'Check our Nagpur Zones page for currently active delivery areas.'
+    const lunchWin = settings?.lunchWindow || '12:30 PM – 2:30 PM'
+    const dinnerWin = settings?.dinnerWindow || '8:00 PM – 10:00 PM'
+    return FAQ_ITEMS.map((item) => {
+      if (item.answerKey === 'areas') return { ...item, answer: areaAnswer }
+      if (item.answerKey === 'pure_veg') {
+        return {
+          ...item,
+          answer: `Yes. Mauli Mess is strictly 100% Pure Veg with dedicated vegetarian prep counters, cooking vessels, and packing lines for Lunch (${lunchWin}) and Dinner (${dinnerWin}).`,
+        }
+      }
+      return item
+    })
+  }, [activeDeliveryZones, settings?.lunchWindow, settings?.dinnerWindow])
+
   const filtered = useMemo(() => {
-    return FAQ_ITEMS.filter((item) => {
+    return resolvedFaqItems.filter((item) => {
       if (category !== 'All' && item.category !== category) return false
       if (search.trim()) {
         const q = search.toLowerCase()
@@ -65,7 +84,7 @@ export default function FAQ() {
       }
       return true
     })
-  }, [search, category])
+  }, [resolvedFaqItems, search, category])
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">

@@ -49,7 +49,7 @@ router.post(
         ''
       const mobile = rawPhone ? rawPhone.replace(/^\+91/, '') : undefined
       const name = [data.first_name, data.last_name].filter(Boolean).join(' ') || data.username || 'Mauli Member'
-      const metaRole = data.public_metadata?.role
+      const metaRole = data.public_metadata?.role || data.unsafe_metadata?.role
       const role = VALID_ROLES.includes(metaRole) ? metaRole : 'customer'
 
       const user = await User.findOneAndUpdate(

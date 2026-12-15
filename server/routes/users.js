@@ -4,14 +4,6 @@ import User from '../models/User.js'
 import { authenticate, authorize, asyncHandler } from '../middleware/auth.js'
 
 const router = express.Router()
-const ROLE_LEVEL = {
-  super_admin: 5,
-  admin: 4,
-  manager: 3,
-  delivery: 2,
-  customer: 1,
-}
-const VALID_STATUSES = ['active', 'inactive', 'suspended']
 
 router.use(authenticate, authorize('super_admin', 'admin'))
 
@@ -27,14 +19,9 @@ router.post(
   '/',
   asyncHandler(async (req, res) => {
     const { clerkId, name, mobile, email, role = 'delivery', area = 'Dharampeth' } = req.body
-    if (!ROLE_LEVEL[role]) {
-      return res.status(400).json({ success: false, message: 'Invalid role' })
-    }
-    if ((ROLE_LEVEL[role] || 0) >= (ROLE_LEVEL[req.user.role] || 0)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Cannot create a user at or above your privilege level',
-      })
+    const cleanMobile = String(mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      return res.status(400).json({ success: false, message: 'A valid 10-digit Indian mobile number is required.' })
     }
 
     if (clerkId && !clerkId.startsWith('staff_')) {
@@ -46,8 +33,8 @@ router.post(
     const user = await User.create({
       clerkId: clerkId || `staff_${Date.now()}`,
       name,
-      ...(mobile ? { mobile } : {}),
-      ...(email ? { email } : {}),
+      mobile: cleanMobile,
+      email,
       role,
       locations: [{ area, address: `${area}, Nagpur`, isDefault: true }],
     })
@@ -59,56 +46,29 @@ router.patch(
   '/:id/role',
   asyncHandler(async (req, res) => {
     const { role } = req.body
-    if (!ROLE_LEVEL[role]) {
-      return res.status(400).json({ success: false, message: 'Invalid role' })
-    }
+    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true })
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' })
 
-    const target = await User.findById(req.params.id)
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' })
-
-    const actorLevel = ROLE_LEVEL[req.user.role] || 0
-    if ((ROLE_LEVEL[target.role] || 0) >= actorLevel || ROLE_LEVEL[role] >= actorLevel) {
-      return res.status(403).json({
-        success: false,
-        message: 'Cannot modify a user or assign a role at or above your privilege level',
-      })
-    }
-
-    target.role = role
-    await target.save()
-
-    if (target.clerkId && target.clerkId.startsWith('user_')) {
-      await clerkClient.users.updateUserMetadata(target.clerkId, {
+    if (user.clerkId && user.clerkId.startsWith('user_')) {
+      await clerkClient.users.updateUserMetadata(user.clerkId, {
         publicMetadata: { role },
       })
     }
 
-    res.json({ success: true, data: target })
+    res.json({ success: true, data: user })
   })
 )
 
 router.patch(
   '/:id/status',
   asyncHandler(async (req, res) => {
-    const { status } = req.body
-    if (!VALID_STATUSES.includes(status)) {
-      return res.status(400).json({ success: false, message: 'Invalid status' })
-    }
-
-    const target = await User.findById(req.params.id)
-    if (!target) return res.status(404).json({ success: false, message: 'Staff member not found' })
-
-    const actorLevel = ROLE_LEVEL[req.user.role] || 0
-    if ((ROLE_LEVEL[target.role] || 0) >= actorLevel) {
-      return res.status(403).json({
-        success: false,
-        message: 'Cannot change status of a user at or above your privilege level',
-      })
-    }
-
-    target.status = status
-    await target.save()
-    res.json({ success: true, data: target })
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { status: req.body.status },
+      { new: true }
+    )
+    if (!user) return res.status(404).json({ success: false, message: 'Staff member not found' })
+    res.json({ success: true, data: user })
   })
 )
 

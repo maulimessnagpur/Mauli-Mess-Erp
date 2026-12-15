@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo'
 import LoadingScreen from '../components/LoadingScreen'
@@ -6,12 +6,31 @@ import { APP_ICONS } from '../config/icons'
 import { UserButton } from '@clerk/react'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
+import { erpApi } from '../api/erp.api'
 
 export default function PortalLayout({ title, sections, quickAction }) {
     const [open, setOpen] = useState(false)
     const [notifOpen, setNotifOpen] = useState(false)
     const navigate = useNavigate()
     const { user, switchRole, allowedRoles = ['customer'] } = useAuth()
+    const [aiConnected, setAiConnected] = useState(null)
+
+    useEffect(() => {
+        const isStaff = ['super_admin', 'admin', 'manager'].includes(user?.role)
+        if (!isStaff) return
+        let cancelled = false
+        erpApi
+            .getAiStatus()
+            .then((res) => {
+                if (!cancelled) setAiConnected(Boolean(res?.connected))
+            })
+            .catch(() => {
+                if (!cancelled) setAiConnected(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [user?.role])
     const BellIcon = APP_ICONS.bell
     const MenuIcon = APP_ICONS.menu
     const PlusIcon = APP_ICONS.plus
@@ -31,6 +50,11 @@ export default function PortalLayout({ title, sections, quickAction }) {
             ? 'bg-brand-600 text-white shadow-xs'
             : 'text-stone-700 hover:bg-[#f3efe7] hover:text-stone-900'
         }`
+
+    const handleLogout = async () => {
+        await logout()
+        navigate('/login')
+    }
 
     const sidebarBody = (
         <div className="flex h-full flex-col">
@@ -201,6 +225,24 @@ export default function PortalLayout({ title, sections, quickAction }) {
                     </div>
 
                     <div className="relative flex items-center gap-3">
+                        {['super_admin', 'admin', 'manager'].includes(user?.role) && aiConnected !== null && (
+                            <Link
+                                to="/admin/meals"
+                                title={aiConnected ? 'AI Helper is online and working' : 'AI Helper is offline (using normal count)'}
+                                className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition sm:inline-flex ${
+                                    aiConnected
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                        : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                }`}
+                            >
+                                <span
+                                    className={`h-2 w-2 rounded-full ${
+                                        aiConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                                    }`}
+                                />
+                                {aiConnected ? 'AI Online' : 'AI Off'}
+                            </Link>
+                        )}
                         <button
                             type="button"
                             onClick={() => setNotifOpen((v) => !v)}

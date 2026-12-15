@@ -79,7 +79,6 @@ const customerSchema = new mongoose.Schema({
   }
 }, { timestamps: true })
 
-customerSchema.index({ userId: 1 })
 customerSchema.index({ isActive: 1 })
 
 const Customer = mongoose.model('Customer', customerSchema)

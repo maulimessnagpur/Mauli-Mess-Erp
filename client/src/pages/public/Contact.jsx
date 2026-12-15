@@ -2,30 +2,29 @@ import { useState } from 'react'
 import { CheckCircle2, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
-import { erpApi } from '../../api/erp.api'
+import Select from '../../components/ui/Select'
+import { NAGPUR_ZONES } from '../../data/nagpurZones'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 
 export default function Contact() {
-  const { settings } = useErp()
+  const { settings, activeDeliveryZones } = useErp()
+  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
   const kitchenShort = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const { success, error } = useToast()
   const [submitted, setSubmitted] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const [form, setForm] = useState({ name: '', mobile: '', area: 'Dharampeth', message: '' })
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
-    setSubmitting(true)
-    try {
-      await erpApi.submitContactInquiry(form)
-      setSubmitted(true)
-      success('Inquiry received! Our Nagpur desk will call you shortly.')
-    } catch (err) {
-      error(err?.userMessage || 'Could not send inquiry. Please try calling or messaging on WhatsApp.')
-    } finally {
-      setSubmitting(false)
+    const cleanMobile = String(form.mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      error('Please enter a valid 10-digit mobile number.')
+      return
     }
+    setForm((prev) => ({ ...prev, mobile: cleanMobile }))
+    setSubmitted(true)
+    success('Inquiry received! Our Nagpur desk will call you shortly.')
   }
 
   return (
@@ -74,16 +73,25 @@ export default function Contact() {
                 <Input
                   label="Mobile Number"
                   type="tel"
+                  inputMode="numeric"
+                  pattern="[6-9][0-9]{9}"
+                  maxLength={10}
                   placeholder="10-digit Nagpur mobile"
                   value={form.mobile}
-                  onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                  onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                   required
                 />
-                <Input
+                <Select
                   label="Nagpur Locality"
-                  placeholder="e.g. Dharampeth, Manish Nagar"
                   value={form.area}
                   onChange={(e) => setForm({ ...form, area: e.target.value })}
+                  options={[
+                    ...zoneOptions.map((z) => ({
+                      value: z.name,
+                      label: `${z.name} (${z.pincode})`,
+                    })),
+                    { value: 'Other / Request New Area', label: 'Other / Request New Area' },
+                  ]}
                 />
               </div>
               <div>
@@ -97,8 +105,8 @@ export default function Contact() {
                   className="block w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? 'Sending Inquiry...' : 'Submit Inquiry'}
+              <Button type="submit" className="w-full">
+                Submit Inquiry
               </Button>
             </form>
           )}

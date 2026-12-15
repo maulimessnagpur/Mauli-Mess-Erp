@@ -19,7 +19,7 @@ const SECTIONS = [
             { to: '/', label: 'Overview', icon: APP_ICONS.publicNav.overview, end: true },
             { to: '/plans', label: 'Monthly Plans', icon: APP_ICONS.publicNav.plans },
             { to: '/menu', label: 'Weekly Menu', icon: APP_ICONS.publicNav.menu },
-            { to: '/areas', label: 'Nagpur Zones', icon: APP_ICONS.publicNav.areas, badge: '22' },
+            { to: '/areas', label: 'Nagpur Zones', icon: APP_ICONS.publicNav.areas },
         ],
     },
     {
@@ -208,6 +208,7 @@ export default function PublicLayout() {
                                         <nav className="space-y-1">
                                             {section.items.map((item) => {
                                                 const Icon = item.icon
+                                                const badgeValue = item.to === '/areas' ? String(activeDeliveryZones.length) : item.badge
                                                 return (
                                                     <NavLink
                                                         key={item.to}
@@ -225,14 +226,14 @@ export default function PublicLayout() {
                                                                     />
                                                                     <span>{item.label}</span>
                                                                 </span>
-                                                                {item.badge && (
+                                                                {badgeValue && (
                                                                     <span
                                                                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isActive
                                                                             ? 'bg-white/20 text-white'
                                                                             : 'bg-[#f3efe7] text-stone-600'
                                                                             }`}
                                                                     >
-                                                                        {item.badge}
+                                                                        {badgeValue}
                                                                     </span>
                                                                 )}
                                                             </>
@@ -404,7 +405,7 @@ export default function PublicLayout() {
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-stone-900">Mauli Mess · {settings.kitchenHubLabel || 'Dharampeth, Nagpur'}</span>
                         <span className="text-stone-300">|</span>
-                        <span>100% Pure Veg Lunch &amp; Dinner Tiffin Service across 22 Nagpur Zones</span>
+                        <span>100% Pure Veg Lunch &amp; Dinner Tiffin Service across {activeDeliveryZones.length} Nagpur Zones</span>
                     </div>
                     <div className="flex flex-wrap gap-4">
                         <Link to="/plans" className="hover:text-brand-700">Plans</Link>

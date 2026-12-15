@@ -12,17 +12,42 @@ export const authenticate = asyncHandler(async (req, res, next) => {
   const { userId: clerkId, sessionClaims } = authState
 
   if (!clerkId) {
-    const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '))
+    const authHeader = req.headers.authorization || ''
+    const hasBearer = authHeader.startsWith('Bearer ')
+    const pubKey = (process.env.CLERK_PUBLISHABLE_KEY || '').trim()
+    const secKey = (process.env.CLERK_SECRET_KEY || '').trim()
     const missingKeys =
-      !process.env.CLERK_SECRET_KEY ||
-      process.env.CLERK_SECRET_KEY.includes('your_secret_key') ||
-      !process.env.CLERK_PUBLISHABLE_KEY ||
-      process.env.CLERK_PUBLISHABLE_KEY.includes('your_publishable_key')
+      !secKey ||
+      secKey.includes('your_secret_key') ||
+      !pubKey ||
+      pubKey.includes('your_publishable_key')
+
+    let diagnosticReason = authState.reason || ''
+    if (!diagnosticReason && hasBearer && !missingKeys) {
+      try {
+        const rawToken = authHeader.slice(7).trim()
+        const payloadB64 = rawToken.split('.')[1]
+        if (payloadB64) {
+          const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'))
+          const decodedPub = Buffer.from(pubKey.replace(/^pk_(test|live)_/, ''), 'base64')
+            .toString('utf8')
+            .replace(/\$$/, '')
+          const tokenHost = payload.iss ? new URL(payload.iss).host : ''
+          if (tokenHost && decodedPub && tokenHost !== decodedPub) {
+            diagnosticReason = `Token issuer (${tokenHost}) does not match server CLERK_PUBLISHABLE_KEY (${decodedPub}). Update server/.env and client/.env to use the same Clerk app keys.`
+          } else if (payload.exp && payload.exp * 1000 < Date.now() - 60000) {
+            diagnosticReason = 'Clerk session token expired — refresh the page or sign in again.'
+          }
+        }
+      } catch {
+        // ignore decode errors
+      }
+    }
 
     const detail = missingKeys
       ? 'Server Clerk keys (CLERK_PUBLISHABLE_KEY / CLERK_SECRET_KEY) are missing or still placeholders in server/.env.'
       : hasBearer
-        ? `Clerk session token was rejected (${authState.reason || 'verify CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in server/.env match client VITE_CLERK_PUBLISHABLE_KEY'}).`
+        ? `Clerk session token was rejected (${diagnosticReason || 'verify CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in server/.env match client VITE_CLERK_PUBLISHABLE_KEY'}).`
         : 'No Clerk Bearer token was attached to the request. Please sign out and sign in again.'
 
     console.warn('[Auth] 401 Unauthorized:', detail)

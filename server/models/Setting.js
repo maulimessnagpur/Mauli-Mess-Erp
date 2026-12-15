@@ -71,6 +71,8 @@ export const defaultSettings = {
   ]),
 
   // Meal schedule (Lunch & Dinner only)
+  'lunchWindow': '12:30 PM – 2:30 PM',
+  'dinnerWindow': '8:00 PM – 10:00 PM',
   'lunch_time': '12:30-14:30',
   'dinner_time': '20:00-22:00',
   'extra_tiffin_price': 75

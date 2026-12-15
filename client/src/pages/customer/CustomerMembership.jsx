@@ -1,18 +1,27 @@
-import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Calendar, Check } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, Calendar, CalendarCheck2, Check, MapPin } from 'lucide-react'
+import { evaluateDeliveryAvailability, hasValidDeliveryAddress } from '../../data/nagpurZones'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import CalendarDatePicker, { formatReadableDate } from '../../components/ui/CalendarDatePicker'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
+
+function addDaysToIso(isoStr, days) {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return ''
+  const d = new Date(`${isoStr}T12:00:00`)
+  d.setDate(d.getDate() + Number(days || 0))
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export default function CustomerMembership() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const preselectedPlanId = searchParams.get('plan')
   const { user } = useAuth()
-  const { plans, payments, settings, today, getCustomerForUser, assignOrRenewMembership } = useErp()
+  const { plans, payments, settings, deliveryZones, today, getCustomerForUser, assignOrRenewMembership } = useErp()
   const { success } = useToast()
 
   const customer = getCustomerForUser(user)
@@ -31,19 +40,51 @@ export default function CustomerMembership() {
 
   const hasActiveOrPendingPlan = Boolean(currentPlan && effectiveStatus !== 'registered')
   const [selectedPlanId, setSelectedPlanId] = useState(preselectedPlanId || customer?.planId || plans[0]?.id)
+  const [chosenStartDate, setChosenStartDate] = useState(() => {
+    if (customer?.startDate && customer.startDate >= today) return customer.startDate
+    return today
+  })
+
+  useEffect(() => {
+    if (customer?.startDate && customer.startDate >= today) {
+      setChosenStartDate(customer.startDate)
+    }
+  }, [customer?.startDate, today])
+
+  const highlightedPlan = useMemo(
+    () => plans.find((p) => p.id === selectedPlanId) || plans[0] || null,
+    [plans, selectedPlanId]
+  )
+
+  const estimatedEndDate = useMemo(() => {
+    if (!highlightedPlan || !chosenStartDate) return ''
+    return addDaysToIso(chosenStartDate, highlightedPlan.durationDays || 30)
+  }, [highlightedPlan, chosenStartDate])
 
   if (!customer) return null
+
+  const addressValid = hasValidDeliveryAddress(customer.address, customer.area)
+  const areaCheck = evaluateDeliveryAvailability({
+    lat: Number(customer.lat ?? 21.1422),
+    lng: Number(customer.lng ?? 79.0626),
+    displayName: [customer.address, customer.area].filter(Boolean).join(', '),
+    zones: deliveryZones,
+  })
+
+  const effectiveStartDate = chosenStartDate >= today ? chosenStartDate : today
 
   const handleSelectOrRenew = (plan) => {
     assignOrRenewMembership(customer.id, {
       planId: plan.id,
-      startDate: today,
-      reason: 'Customer portal plan selection',
+      startDate: effectiveStartDate,
+      reason: `Customer selected start date ${effectiveStartDate}`,
       customerMeta: user,
       status: 'pending_payment',
     })
-    success(`${plan.name} selected! Complete UPI payment of ₹${plan.price.toLocaleString('en-IN')} to activate.`)
-    navigate(`/account/pay?plan=${plan.id}`)
+    success(
+      `${plan.name} starting ${formatReadableDate(effectiveStartDate)} selected! Complete UPI payment of ₹${plan.price.toLocaleString('en-IN')} to activate.`
+    )
+    navigate(`/account/pay?plan=${plan.id}&start=${effectiveStartDate}`)
   }
 
   return (
@@ -51,9 +92,35 @@ export default function CustomerMembership() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-stone-900">My Membership</h1>
         <p className="mt-0.5 text-sm text-stone-500">
-          Lunch &amp; Dinner cycle details, renewal dates, and plan selection.
+          Choose your tiffin start date, review cycle dates, and manage your Lunch &amp; Dinner subscription.
         </p>
       </div>
+
+      {(!addressValid || !areaCheck.isAvailable) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">
+                {!addressValid
+                  ? 'Delivery address required before payment'
+                  : 'Delivery area check needed'}
+              </p>
+              <p className="text-xs text-amber-800">
+                {!addressValid
+                  ? 'Add your complete Nagpur street/house address and verify it is inside our Mess Availability Area before paying.'
+                  : areaCheck.reason}
+              </p>
+            </div>
+          </div>
+          <Link to="/account/profile">
+            <Button size="sm" variant="secondary">
+              <MapPin className="h-3.5 w-3.5 text-brand-700" />
+              Set Nagpur Address
+            </Button>
+          </Link>
+        </div>
+      )}
 
       {/* Subscription Status Card */}
       <div className="rounded-2xl border border-stone-200 bg-white p-6">
@@ -68,7 +135,7 @@ export default function CustomerMembership() {
             <p className="mt-1 text-sm text-stone-600">
               {currentPlan
                 ? currentPlan.description
-                : 'Choose a Lunch or Dinner plan below to start your Nagpur tiffin service.'}
+                : 'Pick your preferred tiffin start date and select a Lunch or Dinner plan below.'}
             </p>
           </div>
           <Badge status={effectiveStatus} />
@@ -76,15 +143,15 @@ export default function CustomerMembership() {
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
           <div>
-            <span className="text-xs text-stone-500">Start Date</span>
+            <span className="text-xs text-stone-500">Tiffin Start Date</span>
             <p className="mt-0.5 font-semibold tabular-nums text-stone-900">
-              {customer.startDate || 'Not started'}
+              {customer.startDate ? formatReadableDate(customer.startDate) : 'Not started'}
             </p>
           </div>
           <div>
             <span className="text-xs text-stone-500">End / Renewal Date</span>
             <p className="mt-0.5 font-semibold tabular-nums text-stone-900">
-              {customer.endDate || '—'}
+              {customer.endDate ? formatReadableDate(customer.endDate) : '—'}
             </p>
           </div>
           <div>
@@ -102,7 +169,46 @@ export default function CustomerMembership() {
         </div>
       </div>
 
-      {/* Choose / Switch / Renew Plan */}
+      {/* Step 1: Select Tiffin Start Date */}
+      <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <CalendarCheck2 className="h-4 w-4 text-brand-700" />
+              <h2 className="text-base font-bold text-stone-900">
+                When should your tiffin service start?
+              </h2>
+            </div>
+            <p className="text-xs text-stone-600">
+              Select the exact date you want your first tiffin delivered. Your {highlightedPlan?.durationDays || 30}-day validity cycle will start from this date.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 md:min-w-[420px]">
+            <CalendarDatePicker
+              label="Tiffin Start Date"
+              value={effectiveStartDate}
+              minDate={today}
+              onChange={(nextIso) => setChosenStartDate(nextIso)}
+              required
+            />
+
+            <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
+              <span className="block text-[11px] font-medium text-stone-500">
+                Cycle End / Renewal Date
+              </span>
+              <p className="mt-1 text-sm font-bold text-stone-900">
+                {estimatedEndDate ? formatReadableDate(estimatedEndDate) : '—'}
+              </p>
+              <span className="text-[11px] text-brand-700">
+                {highlightedPlan ? `${highlightedPlan.durationDays} days cycle` : 'Select plan below'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step 2: Choose / Switch / Renew Plan */}
       <div>
         <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-stone-900">
           <Calendar className="h-4 w-4 text-brand-700" />
@@ -114,11 +220,12 @@ export default function CustomerMembership() {
           {plans.filter((p) => p.active !== false).map((plan) => {
             const isCurrent = hasActiveOrPendingPlan && plan.id === customer.planId
             const isHighlighted = selectedPlanId === plan.id
+            const startDateChanged = isCurrent && customer.startDate !== effectiveStartDate
 
-            let buttonLabel = 'Select Plan'
+            let buttonLabel = `Select Plan (Starts ${effectiveStartDate.slice(5)})`
             if (isCurrent) {
               if (effectiveStatus === 'pending_payment') {
-                buttonLabel = 'Proceed to Pay'
+                buttonLabel = startDateChanged ? 'Update Start Date & Pay' : 'Proceed to Pay'
               } else if (effectiveStatus === 'payment_under_verification') {
                 buttonLabel = 'Payment Under Verification'
               } else {
@@ -161,6 +268,10 @@ export default function CustomerMembership() {
                     <Check className="h-3.5 w-3.5 text-brand-600" />
                     {plan.schedule === 'daily' ? 'All 7 Days' : 'Mon–Sat'}
                   </li>
+                  <li className="flex items-center gap-1.5 font-medium text-brand-800">
+                    <Check className="h-3.5 w-3.5 text-brand-600" />
+                    Starts {formatReadableDate(effectiveStartDate)}
+                  </li>
                 </ul>
 
                 <Button
@@ -171,8 +282,8 @@ export default function CustomerMembership() {
                     e.stopPropagation()
                     if (isCurrent && effectiveStatus === 'payment_under_verification') {
                       navigate('/account/pay')
-                    } else if (isCurrent && effectiveStatus === 'pending_payment') {
-                      navigate(`/account/pay?plan=${plan.id}`)
+                    } else if (isCurrent && effectiveStatus === 'pending_payment' && !startDateChanged) {
+                      navigate(`/account/pay?plan=${plan.id}&start=${effectiveStartDate}`)
                     } else {
                       handleSelectOrRenew(plan)
                     }

@@ -11,8 +11,9 @@ import useToast from '../../hooks/useToast'
 import { NAGPUR_ZONES } from '../../data/nagpurZones'
 
 export default function AdminCustomers() {
-  const { customers, plans, payments, deliveries, requests, addCustomer, updateCustomer } = useErp()
-  const { success } = useToast()
+  const { customers, plans, payments, deliveries, requests, activeDeliveryZones, addCustomer, updateCustomer } = useErp()
+  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const { success, error } = useToast()
 
   const [search, setSearch] = useState('')
   const [areaFilter, setAreaFilter] = useState('all')
@@ -47,9 +48,15 @@ export default function AdminCustomers() {
 
   const handleAdd = (e) => {
     e.preventDefault()
+    const cleanMobile = String(newForm.mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      error('Please enter a valid 10-digit Indian mobile number.')
+      return
+    }
     const zone = NAGPUR_ZONES.find((z) => z.name === newForm.area) || NAGPUR_ZONES[0]
     addCustomer({
       ...newForm,
+      mobile: cleanMobile,
       lat: zone.lat,
       lng: zone.lng,
     })
@@ -103,8 +110,8 @@ export default function AdminCustomers() {
           onChange={(e) => setAreaFilter(e.target.value)}
           className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800"
         >
-          <option value="all">All 22 Nagpur Zones</option>
-          {NAGPUR_ZONES.map((z) => (
+          <option value="all">All {zoneOptions.length} Nagpur Zones</option>
+          {zoneOptions.map((z) => (
             <option key={z.id} value={z.name}>
               {z.name}
             </option>
@@ -198,9 +205,13 @@ export default function AdminCustomers() {
             />
             <Input
               label="Mobile Number"
-              pattern="[0-9]{10}"
+              type="tel"
+              inputMode="numeric"
+              pattern="[6-9][0-9]{9}"
+              maxLength={10}
+              placeholder="10-digit mobile number"
               value={newForm.mobile}
-              onChange={(e) => setNewForm({ ...newForm, mobile: e.target.value })}
+              onChange={(e) => setNewForm({ ...newForm, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) })}
               required
             />
           </div>
@@ -208,7 +219,7 @@ export default function AdminCustomers() {
             label="Nagpur Delivery Zone"
             value={newForm.area}
             onChange={(e) => setNewForm({ ...newForm, area: e.target.value })}
-            options={NAGPUR_ZONES.map((z) => ({ value: z.name, label: `${z.name} (${z.pincode})` }))}
+            options={zoneOptions.map((z) => ({ value: z.name, label: `${z.name} (${z.pincode})` }))}
           />
           <Input
             label="Street Address"

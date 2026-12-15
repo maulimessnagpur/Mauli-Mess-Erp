@@ -371,7 +371,7 @@ export default function AdminPlans() {
               rows={3}
               value={planForm.featuresText}
               onChange={(e) => setPlanForm({ ...planForm, featuresText: e.target.value })}
-              placeholder="e.g. 4 Rotis + Dal + Rice + 2 Sabjis&#10;Skip / pause requests supported"
+              placeholder="e.g. 5 Rotis + Dal + Rice + 2 Sabjis&#10;Skip / pause requests supported"
               className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-brand-600 focus:outline-none"
             />
           </div>

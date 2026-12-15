@@ -44,16 +44,14 @@ router.post(
       lng = 79.0882,
     } = req.body
 
-    const userUpdates = { lastLogin: new Date() }
-    if (name) userUpdates.name = String(name).trim()
-    if (mobile && String(mobile).trim()) {
-      const cleanMobile = String(mobile).replace(/^\+91/, '').trim()
-      const conflict = await User.findOne({ mobile: cleanMobile, _id: { $ne: req.user._id } }).lean()
-      if (conflict) {
-        return res.status(409).json({ success: false, message: 'Mobile number is already linked to another account' })
-      }
-      userUpdates.mobile = cleanMobile
+    const cleanMobile = mobile !== undefined ? String(mobile).replace(/\D/g, '') : ''
+    if (mobile !== undefined && !/^[6-9]\d{9}$/.test(cleanMobile)) {
+      return res.status(400).json({ success: false, message: 'A valid 10-digit Indian mobile number is required.' })
     }
+
+    const userUpdates = { lastLogin: new Date() }
+    if (name) userUpdates.name = name
+    if (cleanMobile) userUpdates.mobile = cleanMobile
     userUpdates.locations = [{ area, address: address || `${area}, Nagpur`, latitude: lat, longitude: lng, isDefault: true }]
 
     const user = await User.findByIdAndUpdate(req.user._id, userUpdates, { new: true })

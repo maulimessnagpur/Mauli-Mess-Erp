@@ -16,7 +16,9 @@ export async function generateDailyMealSheet(dateStr) {
 
   const [customers, activeMemberships, approvedRequests] = await Promise.all([
     Customer.find({ isActive: true }).populate('userId', 'name mobile').lean(),
-    Membership.find({ status: { $in: ['active', 'paused'] }, startDate: { $lte: end }, endDate: { $gte: start } }).lean(),
+    Membership.find({ status: { $in: ['active', 'paused'] }, startDate: { $lte: end }, endDate: { $gte: start } })
+      .populate('planId', 'slots')
+      .lean(),
     MealRequest.find({
       status: 'approved',
       startDate: { $lte: end },
@@ -24,14 +26,7 @@ export async function generateDailyMealSheet(dateStr) {
     }).lean(),
   ])
 
-  const membershipByCustomer = new Map()
-  for (const m of activeMemberships) {
-    const k = String(m.customerId)
-    const prev = membershipByCustomer.get(k)
-    if (!prev || (prev.status !== 'active' && m.status === 'active')) {
-      membershipByCustomer.set(k, m)
-    }
-  }
+  const membershipByCustomer = new Map(activeMemberships.map((m) => [String(m.customerId), m]))
 
   const rows = []
   const totals = { lunch: 0, dinner: 0, extra: 0, skipped: 0, paused: 0 }
@@ -45,10 +40,6 @@ export async function generateDailyMealSheet(dateStr) {
     const isPaused =
       membership.status === 'paused' ||
       custReqs.some((r) => r.requestType === 'pause')
-
-    if (isPaused) {
-      totals.paused += 1
-    }
 
     const skipLunch = custReqs.some(
       (r) => r.requestType === 'skip' && r.days.some((d) => d.slot === 'lunch')
@@ -67,14 +58,19 @@ export async function generateDailyMealSheet(dateStr) {
     let lunchTotal = 0
     if (isPaused) {
       lunchState = 'paused'
+      totals.paused += 1
     } else if (skipLunch) {
       lunchState = 'skipped'
       totals.skipped += 1
-    } else if ((c.lunchQty || 0) + extraLunch > 0) {
-      lunchTotal = (c.lunchQty || 0) + extraLunch
-      lunchState = extraLunch > 0 ? 'extra' : 'active'
-      totals.lunch += lunchTotal
-      totals.extra += extraLunch
+    } else {
+      const planSlots = Array.isArray(membership.planId?.slots) ? membership.planId.slots : null
+      const baseLunch = planSlots ? (planSlots.includes('lunch') ? Math.max(1, c.lunchQty || 1) : 0) : (c.lunchQty || 0)
+      if (baseLunch + extraLunch > 0) {
+        lunchTotal = baseLunch + extraLunch
+        lunchState = extraLunch > 0 ? 'extra' : 'active'
+        totals.lunch += lunchTotal
+        totals.extra += extraLunch
+      }
     }
 
     let dinnerState = 'none'
@@ -84,11 +80,15 @@ export async function generateDailyMealSheet(dateStr) {
     } else if (skipDinner) {
       dinnerState = 'skipped'
       totals.skipped += 1
-    } else if ((c.dinnerQty || 0) + extraDinner > 0) {
-      dinnerTotal = (c.dinnerQty || 0) + extraDinner
-      dinnerState = extraDinner > 0 ? 'extra' : 'active'
-      totals.dinner += dinnerTotal
-      totals.extra += extraDinner
+    } else {
+      const planSlots = Array.isArray(membership.planId?.slots) ? membership.planId.slots : null
+      const baseDinner = planSlots ? (planSlots.includes('dinner') ? Math.max(1, c.dinnerQty || 1) : 0) : (c.dinnerQty || 0)
+      if (baseDinner + extraDinner > 0) {
+        dinnerTotal = baseDinner + extraDinner
+        dinnerState = extraDinner > 0 ? 'extra' : 'active'
+        totals.dinner += dinnerTotal
+        totals.extra += extraDinner
+      }
     }
 
     rows.push({

@@ -5,7 +5,7 @@ import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import NagpurMapPicker from '../../components/NagpurMapPicker'
-import { reverseGeocodeNagpur } from '../../data/nagpurZones'
+import { NAGPUR_ZONES, reverseGeocodeNagpur } from '../../data/nagpurZones'
 import { syncOnboarding } from '../../api/auth.api'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
@@ -49,7 +49,8 @@ const PORTAL_SHORTCUTS = [
 export default function CustomerProfile() {
   const navigate = useNavigate()
   const { user, refreshDbUser, switchRole, allowedRoles = ['customer'] } = useAuth()
-  const { getCustomerForUser, updateCustomer } = useErp()
+  const { deliveryZones, activeDeliveryZones, getCustomerForUser, updateCustomer } = useErp()
+  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
   const { success, error } = useToast()
   const [fetchingLocation, setFetchingLocation] = useState(false)
 
@@ -81,7 +82,7 @@ export default function CustomerProfile() {
       async (pos) => {
         const gpsLat = Number(pos.coords.latitude.toFixed(6))
         const gpsLng = Number(pos.coords.longitude.toFixed(6))
-        const { address: resolvedAddress, zone } = await reverseGeocodeNagpur(gpsLat, gpsLng)
+        const { address: resolvedAddress, zone } = await reverseGeocodeNagpur(gpsLat, gpsLng, deliveryZones)
         setForm((prev) => ({
           ...prev,
           area: zone.name,
@@ -106,11 +107,18 @@ export default function CustomerProfile() {
 
   const handleSave = async (e) => {
     e.preventDefault()
-    updateCustomer(customer.id, form)
+    const cleanMobile = String(form.mobile || '').replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      error('Please enter a valid 10-digit Indian mobile number.')
+      return
+    }
+    const nextForm = { ...form, mobile: cleanMobile }
+    setForm(nextForm)
+    updateCustomer(customer.id, nextForm)
     try {
       await syncOnboarding({
         name: form.name,
-        mobile: form.mobile,
+        mobile: cleanMobile,
         area: form.area,
         address: form.address,
         deliveryInstructions: form.deliveryInstructions,
@@ -195,8 +203,13 @@ export default function CustomerProfile() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Mobile Number"
+              type="tel"
+              inputMode="numeric"
+              pattern="[6-9][0-9]{9}"
+              maxLength={10}
+              placeholder="10-digit mobile number"
               value={form.mobile}
-              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+              onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) })}
               required
             />
             <Input
@@ -206,6 +219,24 @@ export default function CustomerProfile() {
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </div>
+
+          <Select
+            label="Nagpur Delivery Zone"
+            value={form.area}
+            onChange={(e) => {
+              const picked = zoneOptions.find((z) => z.name === e.target.value)
+              setForm((prev) => ({
+                ...prev,
+                area: e.target.value,
+                ...(picked ? { lat: picked.lat, lng: picked.lng } : {}),
+                address: prev.address || (picked ? `${picked.name}, Nagpur ${picked.pincode}` : prev.address),
+              }))
+            }}
+            options={zoneOptions.map((z) => ({
+              value: z.name,
+              label: `${z.name} (${z.hub} · ${z.pincode})`,
+            }))}
+          />
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
