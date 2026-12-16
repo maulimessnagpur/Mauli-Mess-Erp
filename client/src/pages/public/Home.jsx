@@ -486,7 +486,7 @@ export default function Home() {
             {
               icon: Utensils,
               title: 'Skip or Pause Any Day',
-              desc: 'Travelling out of Nagpur? Submit a skip or multi-day pause before cutoff and your validity extends automatically.',
+              desc: `Travelling out of Nagpur? Submit a skip or multi-day pause at least ${settings.extraTiffinCutoffMinutes ?? 120} minutes before meal time.`,
             },
             {
               icon: Smartphone,

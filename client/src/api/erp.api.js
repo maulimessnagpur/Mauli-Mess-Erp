@@ -5,6 +5,7 @@ export const erpApi = {
   createPlan: (payload) => api.post('/plans', payload).then((r) => r.data.data),
 
   getSettings: () => api.get('/settings').then((r) => r.data.data),
+  getSettingLogs: () => api.get('/settings/logs').then((r) => r.data.data),
   updateSettings: (payload) => api.put('/settings', payload).then((r) => r.data),
   uploadUpiQr: (file) => {
     const fd = new FormData()

@@ -93,6 +93,45 @@ const DEFAULT_DELIVERY_ZONES = NAGPUR_ZONES.map((z) => ({
   available: z.available !== false,
 }))
 
+function parseWindowStartMinutes(windowStr, fallbackMinutes) {
+  if (!windowStr || typeof windowStr !== 'string') return fallbackMinutes
+  const firstPart = windowStr.split(/[–-]/)[0]?.trim() || ''
+  const match = firstPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!match) return fallbackMinutes
+  let hours = Number(match[1])
+  const mins = Number(match[2])
+  const meridiem = (match[3] || '').toUpperCase()
+  if (meridiem === 'PM' && hours !== 12) hours += 12
+  if (meridiem === 'AM' && hours === 12) hours = 0
+  return hours * 60 + mins
+}
+
+function normalizeRemoteSettings(raw = {}, fallback = INITIAL_SETTINGS) {
+  const merged = { ...fallback, ...(raw || {}) }
+  return {
+    ...merged,
+    extraTiffinPrice: Number(raw?.extraTiffinPrice ?? raw?.extra_tiffin_price ?? merged.extraTiffinPrice ?? 75),
+    extraTiffinCutoffMinutes: Number(
+      raw?.extraTiffinCutoffMinutes ?? raw?.extra_tiffin_cutoff_minutes ?? merged.extraTiffinCutoffMinutes ?? 120
+    ),
+    skipDayPolicy: raw?.skipDayPolicy ?? raw?.skip_day_policy ?? merged.skipDayPolicy ?? 'extend_end_date',
+    minSkipDaysForExtension: Number(
+      raw?.minSkipDaysForExtension ?? raw?.min_skip_days_for_extension ?? merged.minSkipDaysForExtension ?? 3
+    ),
+    skipExtensionDays: Number(
+      raw?.skipExtensionDays ?? raw?.skip_extension_days ?? merged.skipExtensionDays ?? 0
+    ),
+    pauseApprovalRequired: Boolean(
+      raw?.pauseApprovalRequired ?? raw?.pause_approval_required ?? merged.pauseApprovalRequired ?? true
+    ),
+    screenshotRequired: Boolean(
+      raw?.screenshotRequired ?? raw?.screenshot_required ?? merged.screenshotRequired ?? false
+    ),
+    lunchWindow: raw?.lunchWindow || merged.lunchWindow || '12:30 PM – 2:30 PM',
+    dinnerWindow: raw?.dinnerWindow || merged.dinnerWindow || '8:00 PM – 10:00 PM',
+  }
+}
+
 function normalizeDeliveryZones(rawZones) {
   let list = rawZones
   if (typeof list === 'string') {
@@ -175,6 +214,8 @@ function buildInitialData() {
   return {
     plans: INITIAL_PLANS,
     settings: INITIAL_SETTINGS,
+    settingLogs: [],
+    settingsLastUpdatedAt: null,
     customers: [],
     requests: [],
     deliveries: [],
@@ -298,22 +339,31 @@ export default function ErpProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false
-    erpApi
-      .getSettings()
-      .then((remoteSettings) => {
-        if (cancelled || !remoteSettings) return
-        setState((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            ...remoteSettings,
-            deliveryZones: normalizeDeliveryZones(
-              remoteSettings.deliveryZones ?? prev.settings.deliveryZones
-            ),
-          },
-        }))
-      })
-      .catch(() => {})
+    Promise.all([
+      erpApi.getSettings().catch(() => null),
+      erpApi.getSettingLogs().catch(() => null),
+    ]).then(([remoteSettings, logsPayload]) => {
+      if (cancelled) return
+      setState((prev) => ({
+        ...prev,
+        ...(remoteSettings
+          ? {
+              settings: {
+                ...normalizeRemoteSettings(remoteSettings, prev.settings),
+                deliveryZones: normalizeDeliveryZones(
+                  remoteSettings.deliveryZones ?? prev.settings.deliveryZones
+                ),
+              },
+            }
+          : {}),
+        ...(logsPayload
+          ? {
+              settingLogs: Array.isArray(logsPayload.logs) ? logsPayload.logs : prev.settingLogs || [],
+              settingsLastUpdatedAt: logsPayload.lastUpdatedAt || prev.settingsLastUpdatedAt || null,
+            }
+          : {}),
+      }))
+    })
     return () => {
       cancelled = true
     }
@@ -355,7 +405,7 @@ export default function ErpProvider({ children }) {
           return {
             ...prev,
             ...(Array.isArray(remote.plans) && remote.plans.length > 0 ? { plans: remote.plans } : {}),
-            ...(remote.settings ? { settings: { ...prev.settings, ...remote.settings, deliveryZones: normalizeDeliveryZones(remote.settings.deliveryZones ?? prev.settings.deliveryZones) } } : {}),
+            ...(remote.settings ? { settings: { ...normalizeRemoteSettings(remote.settings, prev.settings), deliveryZones: normalizeDeliveryZones(remote.settings.deliveryZones ?? prev.settings.deliveryZones) } } : {}),
             customers: mergedCustomers,
             ...(Array.isArray(remote.payments) && remote.payments.length > 0 ? { payments: remote.payments } : {}),
             ...(Array.isArray(remote.requests) && remote.requests.length > 0 ? { requests: remote.requests } : {}),
@@ -620,30 +670,27 @@ export default function ErpProvider({ children }) {
 
       const customer = state.customers.find((c) => c.id === customerId)
       if (!customer) throw new Error('Customer record not found.')
-      if (
-        (customer.monthlyCharges || 0) > 0 &&
-        ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) ||
-          customer.membershipStatus === 'active')
-      ) {
-        throw new Error('Payment is already completed and verified. You cannot update payment once completed.')
-      }
-      if (state.payments.some((p) => p.customerId === customerId && p.status === 'pending')) {
-        throw new Error('You already have a payment proof awaiting Admin verification.')
-      }
-      if (!hasValidDeliveryAddress(customer.address, customer.area)) {
-        throw new Error('Please enter and save your complete Nagpur delivery address before completing payment.')
-      }
-      const areaCheck = evaluateDeliveryAvailability({
-        lat: Number(customer.lat ?? 21.1458),
-        lng: Number(customer.lng ?? 79.0882),
-        displayName: [customer.address, customer.area].filter(Boolean).join(', '),
-        zones: deliveryZones,
-      })
-      if (!areaCheck.isAvailable) {
-        throw new Error(areaCheck.reason || 'Delivery is currently unavailable at your selected location.')
-      }
       if (customer.membershipStatus === 'expired' || customer.membershipStatus === 'cancelled') {
         throw new Error('Active membership required to submit meal requests.')
+      }
+
+      const cutoffMins = Math.max(0, Number(state.settings.extraTiffinCutoffMinutes ?? 120))
+      if (startDate === today && cutoffMins > 0) {
+        const now = new Date()
+        const nowMins = now.getHours() * 60 + now.getMinutes()
+        const lunchStartMins = parseWindowStartMinutes(state.settings.lunchWindow, 12 * 60 + 30)
+        const dinnerStartMins = parseWindowStartMinutes(state.settings.dinnerWindow, 20 * 60)
+
+        if ((slot === 'lunch' || slot === 'both') && nowMins > lunchStartMins - cutoffMins) {
+          throw new Error(
+            `Lunch requests must be submitted at least ${cutoffMins} minutes before ${state.settings.lunchWindow || '12:30 PM'}.`
+          )
+        }
+        if (slot === 'dinner' && nowMins > dinnerStartMins - cutoffMins) {
+          throw new Error(
+            `Dinner requests must be submitted at least ${cutoffMins} minutes before ${state.settings.dinnerWindow || '8:00 PM'}.`
+          )
+        }
       }
 
       const autoApprove = type === 'pause' && !state.settings.pauseApprovalRequired
@@ -1647,9 +1694,25 @@ export default function ErpProvider({ children }) {
     if (touchesOwnerFields && actorRole !== 'super_admin') {
       throw new Error('Only Super Admin (Owner) can update UPI QR or bank details.')
     }
+    const nowIso = new Date().toISOString()
+    const newEntries = Object.entries(patch || {})
+      .filter(([k]) => !['deliveryZones', 'areas', 'bankAccountNumber', 'bankIfsc'].includes(k))
+      .map(([key, value]) => ({
+        id: `log-${Date.now()}-${key}`,
+        key,
+        label: key,
+        value,
+        actorRole: actorRole || user?.role || 'admin',
+        updatedAt: nowIso,
+      }))
     setState((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch },
+      settingsLastUpdatedAt: newEntries.length > 0 ? nowIso : prev.settingsLastUpdatedAt,
+      settingLogs:
+        newEntries.length > 0
+          ? [...newEntries, ...(prev.settingLogs || [])].slice(0, 20)
+          : prev.settingLogs || [],
     }))
     void erpApi.dispatchErpAction('UPDATE_SETTINGS', { patch }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
   }, [])
@@ -1727,6 +1790,8 @@ export default function ErpProvider({ children }) {
   const value = useMemo(
     () => ({
       ...state,
+      settingLogs: state.settingLogs || [],
+      settingsLastUpdatedAt: state.settingsLastUpdatedAt || null,
       deliveryZones,
       activeDeliveryZones,
       today: toIsoDate(0),

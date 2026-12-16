@@ -8,7 +8,8 @@ import MealRequest from '../models/MealRequest.js'
 import Delivery from '../models/Delivery.js'
 import Feedback from '../models/Feedback.js'
 import Complaint from '../models/Complaint.js'
-import Setting, { bulkSetSettings, defaultSettings } from '../models/Setting.js'
+import Setting, { bulkSetSettings, buildNormalizedSettingsMap } from '../models/Setting.js'
+import { logAction } from '../src/utils/logAction.js'
 import { authenticate, asyncHandler } from '../middleware/auth.js'
 
 const router = express.Router()
@@ -139,10 +140,7 @@ router.get(
       Setting.find().lean(),
     ])
 
-    const settingsMap = { ...defaultSettings }
-    for (const s of settingDocs) {
-      settingsMap[s.key] = s.value
-    }
+    const settingsMap = buildNormalizedSettingsMap(settingDocs)
 
     const plans = plansDocs.map((p) => ({
       id: p.code || String(p._id),
@@ -644,23 +642,21 @@ router.post(
             activeMem.status = 'paused'
             await activeMem.save()
           }
+          if (payload.type === 'extra' && activeMem) {
+            const allSettings = buildNormalizedSettingsMap(await Setting.find().lean())
+            const extraRate = Number(allSettings.extraTiffinPrice ?? allSettings.extra_tiffin_price ?? 75)
+            const qty = Math.max(1, Number(latestReq?.days?.[0]?.quantity ?? payload.quantity ?? 1))
+            const addCharge = extraRate * qty
+            activeMem.extraCharges = Number(activeMem.extraCharges || 0) + addCharge
+            activeMem.totalAmount = Number(activeMem.totalAmount || 0) + addCharge
+            await activeMem.save()
+          }
           if (payload.type === 'skip' && activeMem) {
-            const settingsList = await Setting.find({
-              key: {
-                $in: [
-                  'skipDayPolicy',
-                  'skip_day_policy',
-                  'minSkipDaysForExtension',
-                  'min_skip_days_for_extension',
-                  'skipExtensionDays',
-                  'skip_extension_days',
-                ],
-              },
-            }).lean()
-            const sMap = Object.fromEntries(settingsList.map((s) => [s.key, s.value]))
+            const sMap = buildNormalizedSettingsMap(await Setting.find().lean())
             const policy = sMap.skipDayPolicy ?? sMap.skip_day_policy ?? 'extend_end_date'
             const threshold = Number(sMap.minSkipDaysForExtension ?? sMap.min_skip_days_for_extension ?? 3)
             const configuredExtendDays = Number(sMap.skipExtensionDays ?? sMap.skip_extension_days ?? 0)
+            const extraRate = Number(sMap.extraTiffinPrice ?? sMap.extra_tiffin_price ?? 75)
 
             if (policy === 'extend_end_date') {
               const spanDays = (sDate, eDate) => {
@@ -690,6 +686,17 @@ router.post(
                 activeMem.endDate = new Date(activeMem.endDate.getTime() + extendBy * 24 * 60 * 60 * 1000)
                 await activeMem.save()
               }
+            } else if (policy === 'create_credit') {
+              const spanDays = (sDate, eDate) => {
+                const d1 = new Date(sDate)
+                const d2 = new Date(eDate || sDate)
+                if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime()) || d2 < d1) return 1
+                return Math.floor((d2.getTime() - d1.getTime()) / (24 * 60 * 60 * 1000)) + 1
+              }
+              const currentDays = latestReq ? spanDays(latestReq.startDate, latestReq.endDate) : 1
+              await Customer.findByIdAndUpdate(customer._id, {
+                $inc: { creditAmount: extraRate * currentDays },
+              })
             }
           }
           if (payload.type === 'quantity_change') {
@@ -784,7 +791,20 @@ router.post(
           return res.status(403).json({ success: false, message: 'Only Super Admin (Owner) can update UPI QR or bank details.' })
         }
         const pairs = entries.map(([key, value]) => ({ key, value }))
-        if (pairs.length > 0) await bulkSetSettings(pairs)
+        if (pairs.length > 0) {
+          await bulkSetSettings(pairs)
+          const safeChanges = Object.fromEntries(
+            entries.filter(([k]) => !['deliveryZones', 'areas', 'bankAccountNumber', 'bankIfsc'].includes(k))
+          )
+          if (Object.keys(safeChanges).length > 0) {
+            await logAction({
+              req,
+              action: 'UPDATE_SETTINGS',
+              entityType: 'Setting',
+              details: { updatedKeys: Object.keys(safeChanges), changes: safeChanges },
+            })
+          }
+        }
         return res.json({ success: true })
       }
 

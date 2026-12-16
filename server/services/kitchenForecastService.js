@@ -514,7 +514,9 @@ export async function runPreCutoffNudgeJob(dateStr, slot = 'lunch', { sendWhatsA
 
     if (shouldNudge) {
       nudgedCount += 1
-      const slotLabel = slot === 'lunch' ? 'Lunch (12:30 PM)' : 'Dinner (8:00 PM)'
+      const slotSettingDoc = await Setting.findOne({ key: slot === 'lunch' ? 'lunchWindow' : 'dinnerWindow' }).lean()
+      const slotWindowText = slotSettingDoc?.value || (slot === 'lunch' ? '12:30 PM – 2:30 PM' : '8:00 PM – 10:00 PM')
+      const slotLabel = `${slot === 'lunch' ? 'Lunch' : 'Dinner'} (${slotWindowText})`
 
       await Notification.create({
         targetRole: 'customer',

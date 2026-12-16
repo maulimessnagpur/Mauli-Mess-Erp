@@ -42,8 +42,11 @@ export const defaultSettings = {
   'skipExtensionDays': 0,
   'skip_extension_days': 0,
   'pause_approval_required': true,
+  'pauseApprovalRequired': true,
   'screenshot_required': false,
+  'screenshotRequired': false,
   'extra_tiffin_cutoff_minutes': 120,
+  'extraTiffinCutoffMinutes': 120,
   'suspension_threshold_days': 7,
 
   // Payment verification
@@ -80,7 +83,64 @@ export const defaultSettings = {
   'dinnerWindow': '8:00 PM – 10:00 PM',
   'lunch_time': '12:30-14:30',
   'dinner_time': '20:00-22:00',
-  'extra_tiffin_price': 75
+  'extra_tiffin_price': 75,
+  'extraTiffinPrice': 75
+}
+
+const SETTING_ALIAS_GROUPS = [
+  ['extraTiffinPrice', 'extra_tiffin_price'],
+  ['extraTiffinCutoffMinutes', 'extra_tiffin_cutoff_minutes'],
+  ['skipDayPolicy', 'skip_day_policy'],
+  ['minSkipDaysForExtension', 'min_skip_days_for_extension'],
+  ['skipExtensionDays', 'skip_extension_days'],
+  ['pauseApprovalRequired', 'pause_approval_required'],
+  ['screenshotRequired', 'screenshot_required', 'payment_proof_required'],
+  ['lunchWindow', 'lunch_time'],
+  ['dinnerWindow', 'dinner_time'],
+]
+
+export const expandSettingPairs = (pairs = []) => {
+  const map = new Map()
+  for (const item of pairs) {
+    if (!item || !item.key) continue
+    map.set(item.key, { ...item })
+    for (const group of SETTING_ALIAS_GROUPS) {
+      if (group.includes(item.key)) {
+        for (const aliasKey of group) {
+          if (!map.has(aliasKey)) {
+            map.set(aliasKey, { ...item, key: aliasKey })
+          }
+        }
+      }
+    }
+  }
+  return Array.from(map.values())
+}
+
+export const buildNormalizedSettingsMap = (docs = []) => {
+  const map = { ...defaultSettings }
+  const updatedTimes = {}
+  for (const d of docs) {
+    if (!d?.key) continue
+    map[d.key] = d.value
+    updatedTimes[d.key] = d.updatedAt ? new Date(d.updatedAt).getTime() : 0
+  }
+  for (const group of SETTING_ALIAS_GROUPS) {
+    let latestKey = null
+    let latestTs = -1
+    for (const k of group) {
+      if (k in updatedTimes && updatedTimes[k] >= latestTs) {
+        latestTs = updatedTimes[k]
+        latestKey = k
+      }
+    }
+    if (latestKey !== null) {
+      for (const k of group) {
+        map[k] = map[latestKey]
+      }
+    }
+  }
+  return map
 }
 
 const Setting = mongoose.model('Setting', settingSchema)
@@ -97,17 +157,7 @@ export const getSetting = async (key, defaultValue = null) => {
 
 export const setSetting = async (key, value, description = '') => {
   try {
-    await Setting.findOneAndUpdate(
-      { key },
-      {
-        $set: {
-          value,
-          description,
-          updatedAt: new Date()
-        }
-      },
-      { upsert: true, new: true }
-    )
+    await bulkSetSettings([{ key, value, description }])
   } catch (error) {
     throw error
   }
@@ -115,7 +165,8 @@ export const setSetting = async (key, value, description = '') => {
 
 export const bulkSetSettings = async (settings) => {
   try {
-    const bulkOps = settings.map(setting => ({
+    const expanded = expandSettingPairs(settings)
+    const bulkOps = expanded.map(setting => ({
       updateOne: {
         filter: { key: setting.key },
         update: {
@@ -129,7 +180,9 @@ export const bulkSetSettings = async (settings) => {
       }
     }))
 
-    await Setting.bulkWrite(bulkOps)
+    if (bulkOps.length > 0) {
+      await Setting.bulkWrite(bulkOps)
+    }
   } catch (error) {
     throw error
   }

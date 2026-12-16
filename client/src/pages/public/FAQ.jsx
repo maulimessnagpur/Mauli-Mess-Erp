@@ -4,76 +4,124 @@ import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import useErp from '../../hooks/useErp'
 
-const FAQ_ITEMS = [
-  {
-    category: 'Meals & Plans',
-    question: 'Is Mauli Mess 100% Pure Vegetarian?',
-    answerKey: 'pure_veg',
-  },
-  {
-    category: 'Meals & Plans',
-    question: 'Can I subscribe to Lunch only or Dinner only?',
-    answer: 'Yes. You can choose Lunch + Dinner, Lunch Only, or Dinner Only under either a 7-day Daily cycle or a Mon–Sat cycle.',
-  },
-  {
-    category: 'Nagpur Delivery',
-    question: 'Which Nagpur areas do you deliver to?',
-    answerKey: 'areas',
-  },
-  {
-    category: 'Nagpur Delivery',
-    question: 'How do you locate my exact building or hostel gate?',
-    answer: 'During registration or in Profile settings, you can pick your Nagpur zone and pinpoint your exact street or landmark using OpenStreetMap (Nominatim) plus add gate/watchman instructions.',
-  },
-  {
-    category: 'Skip & Pause',
-    question: 'Can I skip a single meal or pause my tiffin when travelling?',
-    answer: 'Yes. Submit a Skip or Pause request from your Customer Portal before the cutoff window. Under our active extend-end-date policy, approved skipped days extend your membership validity.',
-  },
-  {
-    category: 'Skip & Pause',
-    question: 'How do extra guest tiffins work?',
-    answer: 'You can request extra Lunch or Dinner tiffins from the Requests page at ₹75 per tiffin (minimum 2 hours before the meal window). Once approved, extra charges are added to your account ledger.',
-  },
-  {
-    category: 'UPI Payments',
-    question: 'Why is there no Razorpay or card checkout?',
-    answer: 'Mauli Mess uses direct Admin UPI QR payments to keep monthly pricing affordable with zero gateway commission. Pay to our official UPI ID via GPay, PhonePe, or Paytm and submit your UTR reference.',
-  },
-  {
-    category: 'UPI Payments',
-    question: 'When does a submitted payment show as Verified?',
-    answer: 'Submitting a UTR marks the payment as Pending. Our admin verifies the transaction against the actual UPI bank statement and marks it Verified or Rejected with a note.',
-  },
-]
-
 const CATEGORIES = ['All', 'Meals & Plans', 'Nagpur Delivery', 'Skip & Pause', 'UPI Payments']
 
+function formatCutoff(minutes) {
+  const mins = Math.max(0, Number(minutes ?? 120))
+  if (mins % 60 === 0 && mins >= 60) {
+    const hrs = mins / 60
+    return `${hrs} ${hrs === 1 ? 'hour' : 'hours'} (${mins} minutes)`
+  }
+  return `${mins} minutes`
+}
+
 export default function FAQ() {
-  const { settings, activeDeliveryZones } = useErp()
-  const kitchenShort = (settings?.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
+  const { settings, plans, activeDeliveryZones } = useErp()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [openIndex, setOpenIndex] = useState(0)
 
+  const kitchenShort =
+    (settings?.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
+
   const resolvedFaqItems = useMemo(() => {
-    const names = activeDeliveryZones.map((z) => z.name)
-    const areaAnswer = names.length
-      ? `We currently deliver across ${names.length} active Nagpur ${names.length === 1 ? 'zone' : 'zones'}: ${names.join(', ')}.`
-      : 'Check our Nagpur Zones page for currently active delivery areas.'
     const lunchWin = settings?.lunchWindow || '12:30 PM – 2:30 PM'
     const dinnerWin = settings?.dinnerWindow || '8:00 PM – 10:00 PM'
-    return FAQ_ITEMS.map((item) => {
-      if (item.answerKey === 'areas') return { ...item, answer: areaAnswer }
-      if (item.answerKey === 'pure_veg') {
-        return {
-          ...item,
-          answer: `Yes. Mauli Mess is strictly 100% Pure Veg with dedicated vegetarian prep counters, cooking vessels, and packing lines for Lunch (${lunchWin}) and Dinner (${dinnerWin}).`,
-        }
-      }
-      return item
-    })
-  }, [activeDeliveryZones, settings?.lunchWindow, settings?.dinnerWindow])
+    const extraPrice = Number(settings?.extraTiffinPrice ?? 75)
+    const cutoffText = formatCutoff(settings?.extraTiffinCutoffMinutes ?? 120)
+    const skipPolicy = settings?.skipDayPolicy || settings?.skip_day_policy || 'extend_end_date'
+    const minSkipDays = Number(settings?.minSkipDaysForExtension ?? 3)
+    const skipExtendDays = Number(settings?.skipExtensionDays ?? 0)
+    const pauseNeedsApproval = settings?.pauseApprovalRequired !== false
+    const suspensionDays = Number(settings?.suspension_threshold_days ?? 7)
+    const proofRequired = Boolean(settings?.screenshotRequired || settings?.payment_proof_required)
+    const upiId = (settings?.upiId || '').trim()
+
+    const activePlans = (plans || []).filter((p) => p.active !== false)
+    const planSummary =
+      activePlans.length > 0
+        ? `Yes. We offer ${activePlans
+            .map((p) => `${p.name} (₹${Number(p.price).toLocaleString('en-IN')} / ${p.durationDays} days)`)
+            .join(', ')} across Lunch + Dinner, Lunch Only, or Dinner Only options.`
+        : 'Yes. You can choose Lunch + Dinner, Lunch Only, or Dinner Only under either a 7-day Daily cycle or a Mon–Sat cycle.'
+
+    const zoneNames = activeDeliveryZones.map((z) => z.name)
+    const areaAnswer = zoneNames.length
+      ? `We currently deliver across ${zoneNames.length} active Nagpur ${
+          zoneNames.length === 1 ? 'zone' : 'zones'
+        }: ${zoneNames.join(', ')}.`
+      : 'Check our Nagpur Zones page for currently active delivery areas.'
+
+    let skipPolicyDetail = ''
+    if (skipPolicy === 'extend_end_date') {
+      const extendDesc =
+        skipExtendDays > 0
+          ? `by ${skipExtendDays} ${skipExtendDays === 1 ? 'day' : 'days'}`
+          : 'by the exact number of approved skipped days'
+      skipPolicyDetail = `Under our active policy, your membership validity is extended ${extendDesc} once total approved skipped days in your cycle exceed ${minSkipDays} days.`
+    } else if (skipPolicy === 'create_credit') {
+      skipPolicyDetail = `Under our active policy, approved skipped days add ₹${extraPrice.toLocaleString(
+        'en-IN'
+      )} per day as wallet credit toward your next renewal.`
+    } else {
+      skipPolicyDetail =
+        'Skip requests notify the kitchen in advance so food is not wasted, without changing your validity dates.'
+    }
+
+    const pauseRule = pauseNeedsApproval
+      ? 'Multi-day pauses are reviewed by Admin before taking effect.'
+      : 'Multi-day pauses are approved automatically.'
+
+    return [
+      {
+        category: 'Meals & Plans',
+        question: 'Is Mauli Mess 100% Pure Vegetarian?',
+        answer: `Yes. Mauli Mess is strictly 100% Pure Veg with dedicated vegetarian prep counters, cooking vessels, and packing lines for Lunch (${lunchWin}) and Dinner (${dinnerWin}).`,
+      },
+      {
+        category: 'Meals & Plans',
+        question: 'Can I subscribe to Lunch only or Dinner only?',
+        answer: planSummary,
+      },
+      {
+        category: 'Nagpur Delivery',
+        question: 'Which Nagpur areas do you deliver to?',
+        answer: areaAnswer,
+      },
+      {
+        category: 'Nagpur Delivery',
+        question: 'How do you locate my exact building or hostel gate?',
+        answer:
+          'During registration or in Profile settings, you can pick your Nagpur zone and pinpoint your exact street or landmark using OpenStreetMap (Nominatim) plus add gate/watchman instructions.',
+      },
+      {
+        category: 'Skip & Pause',
+        question: 'Can I skip a single meal or pause my tiffin when travelling?',
+        answer: `Yes. Submit a Skip or Pause request from your Customer Portal at least ${cutoffText} before the meal window. ${skipPolicyDetail} ${pauseRule}`,
+      },
+      {
+        category: 'Skip & Pause',
+        question: 'How do extra guest tiffins work?',
+        answer: `You can request extra Lunch or Dinner tiffins from the Requests page at ₹${extraPrice.toLocaleString(
+          'en-IN'
+        )} per tiffin (minimum ${cutoffText} before the meal window). Once approved, extra charges are added to your account ledger.`,
+      },
+      {
+        category: 'UPI Payments',
+        question: 'Why is there no Razorpay or card checkout?',
+        answer: `Mauli Mess uses direct Admin UPI QR payments${
+          upiId ? ` (${upiId})` : ''
+        } to keep monthly pricing affordable with zero gateway commission. Pay to our official UPI ID via GPay, PhonePe, or Paytm and submit your UTR reference${
+          proofRequired ? ' with payment screenshot' : ''
+        }.`,
+      },
+      {
+        category: 'UPI Payments',
+        question: 'When does a submitted payment show as Verified?',
+        answer: `Submitting a UTR marks the payment as Pending. Our admin verifies the transaction against the actual UPI bank statement and marks it Verified or Rejected with a note. Balances unpaid beyond ${suspensionDays} days from cycle start may pause service.`,
+      },
+    ]
+  }, [settings, plans, activeDeliveryZones])
 
   const filtered = useMemo(() => {
     return resolvedFaqItems.filter((item) => {

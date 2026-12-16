@@ -2,10 +2,23 @@ import express from 'express'
 import MealRequest from '../models/MealRequest.js'
 import Customer from '../models/Customer.js'
 import Membership from '../models/Membership.js'
-import { getSetting } from '../models/Setting.js'
+import Setting, { buildNormalizedSettingsMap } from '../models/Setting.js'
 import { authenticate, authorize, asyncHandler } from '../middleware/auth.js'
 
 const router = express.Router()
+
+function parseWindowStartMinutes(windowStr, fallbackMinutes) {
+  if (!windowStr || typeof windowStr !== 'string') return fallbackMinutes
+  const firstPart = windowStr.split(/[–-]/)[0]?.trim() || ''
+  const match = firstPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!match) return fallbackMinutes
+  let hours = Number(match[1])
+  const mins = Number(match[2])
+  const meridiem = (match[3] || '').toUpperCase()
+  if (meridiem === 'PM' && hours !== 12) hours += 12
+  if (meridiem === 'AM' && hours === 12) hours = 0
+  return hours * 60 + mins
+}
 
 router.get(
   '/mine',
@@ -37,7 +50,34 @@ router.post(
       return res.status(400).json({ success: false, message: 'Cannot submit meal requests for past dates' })
     }
 
-    const pauseApproval = await getSetting('pause_approval_required', true)
+    const sMap = buildNormalizedSettingsMap(await Setting.find().lean())
+    const cutoffMins = Math.max(0, Number(sMap.extraTiffinCutoffMinutes ?? sMap.extra_tiffin_cutoff_minutes ?? 120))
+
+    // Enforce cutoff window if request is for today
+    const now = new Date()
+    const istNow = new Date(now.getTime() + 5.5 * 60 * 60 * 1000)
+    const istTodayStr = istNow.toISOString().slice(0, 10)
+    const reqDateStr = String(startDate).slice(0, 10)
+    if (reqDateStr === istTodayStr && cutoffMins > 0) {
+      const nowMins = istNow.getUTCHours() * 60 + istNow.getUTCMinutes()
+      const lunchStartMins = parseWindowStartMinutes(sMap.lunchWindow, 12 * 60 + 30)
+      const dinnerStartMins = parseWindowStartMinutes(sMap.dinnerWindow, 20 * 60)
+
+      if ((slot === 'lunch' || slot === 'both') && nowMins > lunchStartMins - cutoffMins) {
+        return res.status(400).json({
+          success: false,
+          message: `Lunch requests must be submitted at least ${cutoffMins} minutes before ${sMap.lunchWindow || '12:30 PM'}.`,
+        })
+      }
+      if (slot === 'dinner' && nowMins > dinnerStartMins - cutoffMins) {
+        return res.status(400).json({
+          success: false,
+          message: `Dinner requests must be submitted at least ${cutoffMins} minutes before ${sMap.dinnerWindow || '8:00 PM'}.`,
+        })
+      }
+    }
+
+    const pauseApproval = sMap.pauseApprovalRequired ?? sMap.pause_approval_required ?? true
     const autoApprove = requestType === 'pause' && pauseApproval === false
 
     const slotsList = slot === 'both' ? ['lunch', 'dinner'] : [slot]
@@ -83,8 +123,22 @@ router.patch(
     )
     if (!doc) return res.status(404).json({ success: false, message: 'Request not found' })
 
+    const sMap = buildNormalizedSettingsMap(await Setting.find().lean())
+    const extraPrice = Number(sMap.extraTiffinPrice ?? sMap.extra_tiffin_price ?? 75)
+
+    if (status === 'approved' && doc.requestType === 'extra') {
+      const membership = await Membership.findOne({ customerId: doc.customerId, status: { $in: ['active', 'pending'] } }).sort({ createdAt: -1 })
+      if (membership) {
+        const qty = (doc.days || []).reduce((sum, d) => sum + Math.max(1, Number(d.quantity || 1)), 0) || 1
+        const addCharge = extraPrice * qty
+        membership.extraCharges = Number(membership.extraCharges || 0) + addCharge
+        membership.totalAmount = Number(membership.totalAmount || 0) + addCharge
+        await membership.save()
+      }
+    }
+
     if (status === 'approved' && doc.requestType === 'skip') {
-      const policy = await getSetting('skipDayPolicy', await getSetting('skip_day_policy', 'extend_end_date'))
+      const policy = sMap.skipDayPolicy ?? sMap.skip_day_policy ?? 'extend_end_date'
       const spanDays = (sDate, eDate) => {
         const d1 = new Date(sDate)
         const d2 = new Date(eDate || sDate)
@@ -95,8 +149,8 @@ router.patch(
       if (policy === 'extend_end_date') {
         const membership = await Membership.findOne({ customerId: doc.customerId, status: 'active' }).sort({ createdAt: -1 })
         if (membership) {
-          const threshold = Number(await getSetting('minSkipDaysForExtension', await getSetting('min_skip_days_for_extension', 3)))
-          const configuredExtendDays = Number(await getSetting('skipExtensionDays', await getSetting('skip_extension_days', 0)))
+          const threshold = Number(sMap.minSkipDaysForExtension ?? sMap.min_skip_days_for_extension ?? 3)
+          const configuredExtendDays = Number(sMap.skipExtensionDays ?? sMap.skip_extension_days ?? 0)
           const otherApproved = await MealRequest.find({
             customerId: doc.customerId,
             requestType: 'skip',
@@ -118,7 +172,6 @@ router.patch(
           }
         }
       } else if (policy === 'create_credit') {
-        const extraPrice = await getSetting('extra_tiffin_price', 75)
         await Customer.findByIdAndUpdate(doc.customerId, { $inc: { creditAmount: extraPrice * currentDays } })
       }
     }
