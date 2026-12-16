@@ -38,6 +38,11 @@ export default function CustomerMembership() {
         ? 'payment_under_verification'
         : customer?.membershipStatus || 'registered'
 
+  const isPaymentCompleted =
+    effectiveStatus === 'active' ||
+    effectiveStatus === 'payment_under_verification' ||
+    ((customer?.monthlyCharges || 0) > 0 && pendingDue === 0)
+
   const hasActiveOrPendingPlan = Boolean(currentPlan && effectiveStatus !== 'registered')
   const [selectedPlanId, setSelectedPlanId] = useState(preselectedPlanId || customer?.planId || plans[0]?.id)
   const [chosenStartDate, setChosenStartDate] = useState(() => {
@@ -74,6 +79,10 @@ export default function CustomerMembership() {
   const effectiveStartDate = chosenStartDate >= today ? chosenStartDate : today
 
   const handleSelectOrRenew = (plan) => {
+    if (isPaymentCompleted) {
+      navigate('/account/pay')
+      return
+    }
     assignOrRenewMembership(customer.id, {
       planId: plan.id,
       startDate: effectiveStartDate,
@@ -169,36 +178,56 @@ export default function CustomerMembership() {
         </div>
       </div>
 
-      {/* Step 1: Select Tiffin Start Date */}
+      {/* Step 1: Select Tiffin Start Date (Locked once payment is completed) */}
       <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <CalendarCheck2 className="h-4 w-4 text-brand-700" />
               <h2 className="text-base font-bold text-stone-900">
-                When should your tiffin service start?
+                {isPaymentCompleted ? 'Tiffin Start Date (Locked)' : 'When should your tiffin service start?'}
               </h2>
             </div>
             <p className="text-xs text-stone-600">
-              Select the exact date you want your first tiffin delivered. Your {highlightedPlan?.durationDays || 30}-day validity cycle will start from this date.
+              {isPaymentCompleted
+                ? 'Your payment has been completed, so your membership start date is locked for this cycle.'
+                : `Select the exact date you want your first tiffin delivered. Your ${highlightedPlan?.durationDays || 30}-day validity cycle will start from this date.`}
             </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 md:min-w-[420px]">
-            <CalendarDatePicker
-              label="Tiffin Start Date"
-              value={effectiveStartDate}
-              minDate={today}
-              onChange={(nextIso) => setChosenStartDate(nextIso)}
-              required
-            />
+            {isPaymentCompleted ? (
+              <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
+                <span className="block text-[11px] font-medium text-stone-500">
+                  Locked Start Date
+                </span>
+                <p className="mt-1 text-sm font-bold text-stone-900">
+                  {customer.startDate ? formatReadableDate(customer.startDate) : formatReadableDate(effectiveStartDate)}
+                </p>
+                <span className="text-[11px] font-medium text-emerald-700">
+                  Locked after payment
+                </span>
+              </div>
+            ) : (
+              <CalendarDatePicker
+                label="Tiffin Start Date"
+                value={effectiveStartDate}
+                minDate={today}
+                onChange={(nextIso) => setChosenStartDate(nextIso)}
+                required
+              />
+            )}
 
             <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
               <span className="block text-[11px] font-medium text-stone-500">
                 Cycle End / Renewal Date
               </span>
               <p className="mt-1 text-sm font-bold text-stone-900">
-                {estimatedEndDate ? formatReadableDate(estimatedEndDate) : '—'}
+                {isPaymentCompleted && customer.endDate
+                  ? formatReadableDate(customer.endDate)
+                  : estimatedEndDate
+                    ? formatReadableDate(estimatedEndDate)
+                    : '—'}
               </p>
               <span className="text-[11px] text-brand-700">
                 {highlightedPlan ? `${highlightedPlan.durationDays} days cycle` : 'Select plan below'}
@@ -229,7 +258,7 @@ export default function CustomerMembership() {
               } else if (effectiveStatus === 'payment_under_verification') {
                 buttonLabel = 'Payment Under Verification'
               } else {
-                buttonLabel = 'Renew Plan'
+                buttonLabel = 'Active Plan (Paid)'
               }
             } else if (hasActiveOrPendingPlan) {
               buttonLabel = 'Switch to This Plan'
@@ -280,7 +309,7 @@ export default function CustomerMembership() {
                   className="mt-4 w-full"
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (isCurrent && effectiveStatus === 'payment_under_verification') {
+                    if (isPaymentCompleted) {
                       navigate('/account/pay')
                     } else if (isCurrent && effectiveStatus === 'pending_payment' && !startDateChanged) {
                       navigate(`/account/pay?plan=${plan.id}&start=${effectiveStartDate}`)

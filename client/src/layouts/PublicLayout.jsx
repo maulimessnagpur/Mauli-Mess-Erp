@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import BrandLogo from '../components/BrandLogo'
 import { APP_ICONS } from '../config/icons'
-import { UserButton } from '@clerk/react'
+import AccountMenu from '../components/AccountMenu'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
 import { ROLE_HOME } from '../config/roles'
@@ -136,7 +136,7 @@ export default function PublicLayout() {
                                 >
                                     Open Portal
                                 </Link>
-                                <UserButton />
+                                <AccountMenu />
                             </>
                         ) : (
                             <>

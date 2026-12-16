@@ -2,7 +2,7 @@ import Customer from '../models/Customer.js'
 import Membership from '../models/Membership.js'
 import Payment from '../models/Payment.js'
 import Notification from '../models/Notification.js'
-import { sendCustomerConfirmationEmail, sendOwnerPaymentVerifiedEmail } from '../utils/emailService.js'
+import { sendCustomerConfirmationEmail } from '../utils/emailService.js'
 import { sendAdminWhatsAppAlert } from '../utils/whatsappService.js'
 import logger from '../utils/logger.js'
 
@@ -119,9 +119,8 @@ export async function triggerSubscriptionConfirmedNotifications({
       },
     ])
 
-    const [emailResult, ownerEmailResult, whatsappResult, inAppResult] = await Promise.allSettled([
+    const [emailResult, whatsappResult, inAppResult] = await Promise.allSettled([
       sendCustomerConfirmationEmail(payload),
-      sendOwnerPaymentVerifiedEmail(payload),
       sendAdminWhatsAppAlert(payload),
       inAppPromise,
     ])
@@ -150,7 +149,6 @@ export async function triggerSubscriptionConfirmedNotifications({
     return {
       payload,
       email: emailResult.status === 'fulfilled' ? emailResult.value : { sent: false, error: emailResult.reason?.message },
-      ownerEmail: ownerEmailResult.status === 'fulfilled' ? ownerEmailResult.value : { sent: false, error: ownerEmailResult.reason?.message },
       whatsapp:
         whatsappResult.status === 'fulfilled'
           ? whatsappResult.value

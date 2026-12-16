@@ -160,6 +160,8 @@ const INITIAL_SETTINGS = {
   bankBranch: 'Dharampeth, Nagpur',
   extraTiffinPrice: 75,
   skipDayPolicy: 'extend_end_date', // extend_end_date | create_credit | no_change
+  minSkipDaysForExtension: 3,
+  skipExtensionDays: 0, // 0 = auto extend by exact eligible skipped days
   pauseApprovalRequired: true,
   extraTiffinCutoffMinutes: 120,
   screenshotRequired: false,
@@ -521,6 +523,16 @@ export default function ErpProvider({ children }) {
 
   const assignOrRenewMembership = useCallback((customerId, { planId, startDate, adjustment = 0, reason = '', customerMeta = null, status = 'active' }) => {
     const existingCust = state.customers.find((c) => c.id === customerId) || customerMeta
+    if (
+      user?.role === 'customer' &&
+      existingCust &&
+      (existingCust.membershipStatus === 'active' ||
+        ((existingCust.monthlyCharges || 0) > 0 &&
+          (existingCust.paidAmount || 0) >= (existingCust.monthlyCharges || 0)))
+    ) {
+      toastError('Start date cannot be changed once payment is completed.')
+      return
+    }
     void erpApi
       .dispatchErpAction('ASSIGN_MEMBERSHIP', {
         customer: existingCust,
@@ -608,6 +620,16 @@ export default function ErpProvider({ children }) {
 
       const customer = state.customers.find((c) => c.id === customerId)
       if (!customer) throw new Error('Customer record not found.')
+      if (
+        (customer.monthlyCharges || 0) > 0 &&
+        ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) ||
+          customer.membershipStatus === 'active')
+      ) {
+        throw new Error('Payment is already completed and verified. You cannot update payment once completed.')
+      }
+      if (state.payments.some((p) => p.customerId === customerId && p.status === 'pending')) {
+        throw new Error('You already have a payment proof awaiting Admin verification.')
+      }
       if (!hasValidDeliveryAddress(customer.address, customer.area)) {
         throw new Error('Please enter and save your complete Nagpur delivery address before completing payment.')
       }
@@ -710,11 +732,47 @@ export default function ErpProvider({ children }) {
             return { ...c, membershipStatus: 'paused' }
           }
           if (req.type === 'skip') {
+            const countSpanDays = (s, e) => {
+              if (!s) return 1
+              const d1 = new Date(`${s}T00:00:00`)
+              const d2 = new Date(`${e || s}T00:00:00`)
+              if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime()) || d2 < d1) return 1
+              return Math.floor((d2 - d1) / (24 * 60 * 60 * 1000)) + 1
+            }
+            const currentSkipDays = countSpanDays(req.startDate, req.endDate)
             if (prev.settings.skipDayPolicy === 'extend_end_date') {
-              return { ...c, endDate: addDays(c.endDate, 1) }
+              const threshold = Number(prev.settings.minSkipDaysForExtension ?? 3)
+              const configuredExtendDays = Number(prev.settings.skipExtensionDays ?? 0)
+              const prevApprovedSkipDays = prev.requests
+                .filter(
+                  (other) =>
+                    other.id !== req.id &&
+                    other.customerId === c.id &&
+                    other.type === 'skip' &&
+                    other.status === 'approved' &&
+                    (!c.startDate || other.startDate >= c.startDate)
+                )
+                .reduce((sum, other) => sum + countSpanDays(other.startDate, other.endDate), 0)
+
+              const totalSkipDays = prevApprovedSkipDays + currentSkipDays
+              if (totalSkipDays > threshold && c.endDate) {
+                let extendBy = 0
+                if (configuredExtendDays > 0) {
+                  extendBy = configuredExtendDays
+                } else if (prevApprovedSkipDays <= threshold) {
+                  extendBy = totalSkipDays
+                } else {
+                  extendBy = currentSkipDays
+                }
+                return { ...c, endDate: addDays(c.endDate, extendBy) }
+              }
+              return c
             }
             if (prev.settings.skipDayPolicy === 'create_credit') {
-              return { ...c, creditAmount: (c.creditAmount || 0) + prev.settings.extraTiffinPrice }
+              return {
+                ...c,
+                creditAmount: (c.creditAmount || 0) + prev.settings.extraTiffinPrice * currentSkipDays,
+              }
             }
           }
           if (req.type === 'extra') {
@@ -1300,7 +1358,8 @@ export default function ErpProvider({ children }) {
 
       void erpApi
         .syncPaymentRecord({
-          customerEmail: customer.email,
+          customerDbId: customer.dbId || null,
+          customerEmail: customer.email || authUser?.email || '',
           customerMobile: customer.mobile,
           amount: Number(amount),
           type: 'upi',
@@ -1387,6 +1446,7 @@ export default function ErpProvider({ children }) {
     if (payment && (status === 'verified' || status === 'rejected')) {
       void erpApi
         .syncPaymentRecord({
+          customerDbId: customer?.dbId || null,
           customerEmail: customer?.email,
           customerMobile: customer?.mobile,
           amount: payment.amount,
@@ -1416,11 +1476,13 @@ export default function ErpProvider({ children }) {
           utrNumber: payment.utr,
         })
         .then((res) => {
-          const reason = res?.email?.reason || res?.ownerEmail?.reason
+          const reason = res?.email?.reason
           if (reason === 'smtp_not_configured') {
-            toastError('Payment verified, but emails were not sent: configure SMTP_HOST, SMTP_USER, and SMTP_PASS in server/.env.')
-          } else if (res?.email?.error || res?.ownerEmail?.error) {
-            toastError(`Email delivery error: ${res?.email?.error || res?.ownerEmail?.error}`)
+            toastError('Payment verified, but user email was not sent: configure SMTP_HOST, SMTP_USER, and SMTP_PASS in server/.env.')
+          } else if (reason === 'missing_recipient_email') {
+            toastError('Payment verified, but customer email address is missing on their profile.')
+          } else if (res?.email?.error) {
+            toastError(`User email delivery error: ${res.email.error}`)
           }
         })
         .catch((err) => {

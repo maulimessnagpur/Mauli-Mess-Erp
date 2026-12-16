@@ -15,6 +15,7 @@ import FAQ from '../pages/public/FAQ'
 import Terms from '../pages/public/Terms'
 import Login from '../pages/auth/Login'
 import Register from '../pages/auth/Register'
+import SsoCallback from '../pages/auth/SsoCallback'
 import CustomerHome from '../pages/customer/CustomerHome'
 import CustomerMembership from '../pages/customer/CustomerMembership'
 import CustomerRequests from '../pages/customer/CustomerRequests'
@@ -50,6 +51,7 @@ export default function AppRoutes() {
         <Route path="terms" element={<Terms />} />
         <Route path="login/*" element={<Login />} />
         <Route path="register/*" element={<Register />} />
+        <Route path="sso-callback" element={<SsoCallback />} />
       </Route>
 
       {/* Customer portal */}

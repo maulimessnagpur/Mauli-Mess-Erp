@@ -84,16 +84,42 @@ router.patch(
     if (!doc) return res.status(404).json({ success: false, message: 'Request not found' })
 
     if (status === 'approved' && doc.requestType === 'skip') {
-      const policy = await getSetting('skip_day_policy', 'extend_end_date')
+      const policy = await getSetting('skipDayPolicy', await getSetting('skip_day_policy', 'extend_end_date'))
+      const spanDays = (sDate, eDate) => {
+        const d1 = new Date(sDate)
+        const d2 = new Date(eDate || sDate)
+        if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime()) || d2 < d1) return 1
+        return Math.floor((d2.getTime() - d1.getTime()) / (24 * 60 * 60 * 1000)) + 1
+      }
+      const currentDays = spanDays(doc.startDate, doc.endDate)
       if (policy === 'extend_end_date') {
-        const membership = await Membership.findOne({ customerId: doc.customerId, status: 'active' })
+        const membership = await Membership.findOne({ customerId: doc.customerId, status: 'active' }).sort({ createdAt: -1 })
         if (membership) {
-          membership.endDate = new Date(membership.endDate.getTime() + 24 * 60 * 60 * 1000)
-          await membership.save()
+          const threshold = Number(await getSetting('minSkipDaysForExtension', await getSetting('min_skip_days_for_extension', 3)))
+          const configuredExtendDays = Number(await getSetting('skipExtensionDays', await getSetting('skip_extension_days', 0)))
+          const otherApproved = await MealRequest.find({
+            customerId: doc.customerId,
+            requestType: 'skip',
+            status: 'approved',
+            _id: { $ne: doc._id },
+            ...(membership.startDate ? { startDate: { $gte: membership.startDate } } : {}),
+          }).lean()
+          const prevDays = otherApproved.reduce((sum, r) => sum + spanDays(r.startDate, r.endDate), 0)
+          const totalDays = prevDays + currentDays
+          if (totalDays > threshold) {
+            const extendBy =
+              configuredExtendDays > 0
+                ? configuredExtendDays
+                : prevDays <= threshold
+                  ? totalDays
+                  : currentDays
+            membership.endDate = new Date(membership.endDate.getTime() + extendBy * 24 * 60 * 60 * 1000)
+            await membership.save()
+          }
         }
       } else if (policy === 'create_credit') {
         const extraPrice = await getSetting('extra_tiffin_price', 75)
-        await Customer.findByIdAndUpdate(doc.customerId, { $inc: { creditAmount: extraPrice } })
+        await Customer.findByIdAndUpdate(doc.customerId, { $inc: { creditAmount: extraPrice * currentDays } })
       }
     }
 

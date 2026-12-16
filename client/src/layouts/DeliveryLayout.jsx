@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom'
-import { UserButton } from '@clerk/react'
+import AccountMenu from '../components/AccountMenu'
 import useAuth from '../hooks/useAuth'
 import { APP_ICONS } from '../config/icons'
 
@@ -56,7 +56,7 @@ export default function DeliveryLayout() {
             >
               Site
             </Link>
-            <UserButton />
+            <AccountMenu />
           </div>
         </div>
       </header>

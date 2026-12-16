@@ -35,6 +35,24 @@ export const submitUpiPayment = asyncHandler(async (req, res) => {
   const cleanUtr = (utr || '').trim()
   if (!cleanUtr) return res.status(400).json({ success: false, message: 'UTR reference is required' })
 
+  const activeMembership = await Membership.findOne({
+    customerId: customer._id,
+    status: 'active',
+  }).sort({ createdAt: -1 })
+  if (activeMembership && Number(activeMembership.monthlyCharges || 0) > 0) {
+    const verifiedAgg = await Payment.aggregate([
+      { $match: { customerId: customer._id, status: 'verified' } },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ])
+    const paidTotal = verifiedAgg[0]?.total || 0
+    if (paidTotal >= Number(activeMembership.monthlyCharges || 0)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Payment is already completed and verified. You cannot update payment once completed.',
+      })
+    }
+  }
+
   const duplicate = await Payment.findOne({ utr: cleanUtr, status: { $ne: 'rejected' } })
   if (duplicate) {
     return res.status(409).json({ success: false, message: 'Duplicate UTR detected' })
@@ -206,6 +224,63 @@ export const recordOfflinePayment = asyncHandler(async (req, res) => {
  * Allows Admin/Super Admin portal to trigger confirmation email & WhatsApp alert directly
  * even when verifying payments from client-synced ERP state.
  */
+async function resolveCustomerRecipientEmail({ customerEmail, customerPhone, customerName, utrNumber, fallbackUser }) {
+  const direct = String(customerEmail || '').trim().toLowerCase()
+  if (direct && direct.includes('@')) return direct
+
+  const User = (await import('../models/User.js')).default
+  const cleanUtr = String(utrNumber || '').trim()
+  if (cleanUtr) {
+    const payDoc = await Payment.findOne({ utr: cleanUtr })
+      .populate('userId', 'email clerkId')
+      .populate({ path: 'customerId', populate: { path: 'userId', select: 'email clerkId' } })
+      .lean()
+    const payEmail = payDoc?.userId?.email || payDoc?.customerId?.userId?.email
+    if (payEmail && String(payEmail).includes('@')) return String(payEmail).trim().toLowerCase()
+
+    const clerkId = payDoc?.userId?.clerkId || payDoc?.customerId?.userId?.clerkId
+    if (clerkId && !String(clerkId).startsWith('cust_')) {
+      try {
+        const { clerkClient } = await import('@clerk/express')
+        const cu = await clerkClient.users.getUser(clerkId)
+        const cEmail =
+          cu.emailAddresses?.find((e) => e.id === cu.primaryEmailAddressId)?.emailAddress ||
+          cu.emailAddresses?.[0]?.emailAddress
+        if (cEmail && cEmail.includes('@')) {
+          await User.updateOne({ clerkId }, { $set: { email: cEmail.trim().toLowerCase() } })
+          return cEmail.trim().toLowerCase()
+        }
+      } catch {
+        // ignore Clerk lookup errors
+      }
+    }
+  }
+
+  const cleanMobile = String(customerPhone || '').replace(/\D/g, '')
+  if (cleanMobile) {
+    const userByPhone = await User.findOne({ mobile: cleanMobile }).lean()
+    if (userByPhone?.email && String(userByPhone.email).includes('@')) {
+      return String(userByPhone.email).trim().toLowerCase()
+    }
+  }
+
+  if (customerName) {
+    const userByName = await User.findOne({
+      name: new RegExp(`^${String(customerName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+      role: 'customer',
+    }).lean()
+    if (userByName?.email && String(userByName.email).includes('@')) {
+      return String(userByName.email).trim().toLowerCase()
+    }
+  }
+
+  if (fallbackUser?.email && String(fallbackUser.email).includes('@')) {
+    return String(fallbackUser.email).trim().toLowerCase()
+  }
+
+  return ''
+}
+
 export const notifyPaymentSubmitted = asyncHandler(async (req, res) => {
   const {
     customerName,
@@ -219,14 +294,18 @@ export const notifyPaymentSubmitted = asyncHandler(async (req, res) => {
     proofUrl,
   } = req.body
 
-  const {
-    sendOwnerPaymentSubmittedEmail,
-    sendCustomerPaymentSubmittedEmail,
-  } = await import('../utils/emailService.js')
+  const { sendOwnerPaymentSubmittedEmail } = await import('../utils/emailService.js')
+  const resolvedEmail = await resolveCustomerRecipientEmail({
+    customerEmail,
+    customerPhone,
+    customerName,
+    utrNumber,
+    fallbackUser: req.user,
+  })
 
   const payload = {
     customerName: customerName || req.user?.name || 'Member',
-    customerEmail: customerEmail || req.user?.email || '',
+    customerEmail: resolvedEmail,
     customerPhone: customerPhone || req.user?.mobile || 'Not provided',
     deliveryAddress: deliveryAddress || 'Nagpur',
     planName: planName || 'Mauli Mess Tiffin Plan',
@@ -236,21 +315,11 @@ export const notifyPaymentSubmitted = asyncHandler(async (req, res) => {
     proofUrl: proofUrl || null,
   }
 
-  const [ownerEmailResult, customerEmailResult] = await Promise.allSettled([
-    sendOwnerPaymentSubmittedEmail(payload),
-    sendCustomerPaymentSubmittedEmail(payload),
-  ])
+  const ownerEmail = await sendOwnerPaymentSubmittedEmail(payload)
 
   res.json({
     success: true,
-    ownerEmail:
-      ownerEmailResult.status === 'fulfilled'
-        ? ownerEmailResult.value
-        : { sent: false, error: ownerEmailResult.reason?.message },
-    customerEmail:
-      customerEmailResult.status === 'fulfilled'
-        ? customerEmailResult.value
-        : { sent: false, error: customerEmailResult.reason?.message },
+    ownerEmail,
   })
 })
 
@@ -269,16 +338,20 @@ export const notifyPaymentConfirmed = asyncHandler(async (req, res) => {
     utrNumber,
   } = req.body
 
-  const {
-    sendCustomerConfirmationEmail,
-    sendOwnerPaymentVerifiedEmail,
-  } = await import('../utils/emailService.js')
+  const { sendCustomerConfirmationEmail } = await import('../utils/emailService.js')
   const { sendAdminWhatsAppAlert } = await import('../utils/whatsappService.js')
+
+  const resolvedEmail = await resolveCustomerRecipientEmail({
+    customerEmail,
+    customerPhone,
+    customerName,
+    utrNumber,
+  })
 
   const payload = {
     customerName: customerName || 'Valued Member',
     customerPhone: customerPhone || 'Not provided',
-    customerEmail: customerEmail || '',
+    customerEmail: resolvedEmail,
     deliveryAddress: deliveryAddress || 'Nagpur',
     googleMapsLink: `https://maps.google.com/?q=${encodeURIComponent(deliveryAddress || 'Nagpur')}`,
     planName: planName || 'Mauli Mess Tiffin Plan',
@@ -290,19 +363,14 @@ export const notifyPaymentConfirmed = asyncHandler(async (req, res) => {
     utrNumber: utrNumber || 'CONFIRMED',
   }
 
-  const [emailResult, ownerEmailResult, whatsappResult] = await Promise.allSettled([
+  const [emailResult, whatsappResult] = await Promise.allSettled([
     sendCustomerConfirmationEmail(payload),
-    sendOwnerPaymentVerifiedEmail(payload),
     sendAdminWhatsAppAlert(payload),
   ])
 
   res.json({
     success: true,
     email: emailResult.status === 'fulfilled' ? emailResult.value : { sent: false, error: emailResult.reason?.message },
-    ownerEmail:
-      ownerEmailResult.status === 'fulfilled'
-        ? ownerEmailResult.value
-        : { sent: false, error: ownerEmailResult.reason?.message },
     whatsapp: whatsappResult.status === 'fulfilled' ? whatsappResult.value : { sent: false, error: whatsappResult.reason?.message },
   })
 })
@@ -315,6 +383,7 @@ export const notifyPaymentConfirmed = asyncHandler(async (req, res) => {
  */
 export const syncPaymentRecord = asyncHandler(async (req, res) => {
   const {
+    customerDbId,
     customerEmail,
     customerMobile,
     amount,
@@ -330,22 +399,46 @@ export const syncPaymentRecord = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'UTR is required' })
   }
 
-  let targetUser = req.user
-  if ((customerEmail || customerMobile) && ['super_admin', 'admin', 'manager'].includes(req.user.role)) {
-    const User = (await import('../models/User.js')).default
-    const foundUser =
-      (customerEmail && (await User.findOne({ email: customerEmail.toLowerCase().trim() }))) ||
-      (customerMobile && (await User.findOne({ mobile: customerMobile.trim() })))
-    if (foundUser) targetUser = foundUser
+  const existingByUtr = await Payment.findOne({ utr: cleanUtr })
+  if (existingByUtr && existingByUtr.status === 'verified' && req.user.role === 'customer') {
+    return res.status(403).json({
+      success: false,
+      message: 'Payment is already completed and verified. You cannot update payment once completed.',
+    })
   }
 
-  let customer = await Customer.findOne({ userId: targetUser._id })
+  let customer = null
+  let targetUserId = existingByUtr?.userId || null
+
+  if (existingByUtr?.customerId) {
+    customer = await Customer.findById(existingByUtr.customerId)
+  }
+
+  if (!customer && customerDbId && /^[a-f\d]{24}$/i.test(String(customerDbId))) {
+    customer = await Customer.findById(customerDbId)
+    if (customer) targetUserId = customer.userId
+  }
+
   if (!customer) {
-    customer = await Customer.create({
-      userId: targetUser._id,
-      area: 'Dharampeth',
-      address: 'Dharampeth, Nagpur',
-    })
+    let targetUser = req.user
+    if ((customerEmail || customerMobile) && ['super_admin', 'admin', 'manager'].includes(req.user.role)) {
+      const User = (await import('../models/User.js')).default
+      const cleanEmail = String(customerEmail || '').toLowerCase().trim()
+      const cleanMobile = String(customerMobile || '').replace(/\D/g, '').replace(/^91(?=[6-9]\d{9}$)/, '')
+      const foundUser =
+        (cleanEmail && (await User.findOne({ email: cleanEmail }))) ||
+        (cleanMobile && (await User.findOne({ mobile: cleanMobile })))
+      if (foundUser) targetUser = foundUser
+    }
+    targetUserId = targetUser._id
+    customer = await Customer.findOne({ userId: targetUser._id })
+    if (!customer) {
+      customer = await Customer.create({
+        userId: targetUser._id,
+        area: 'Dharampeth',
+        address: 'Dharampeth, Nagpur',
+      })
+    }
   }
 
   const normalizedStatus = ['pending', 'verified', 'rejected', 'pending_payment'].includes(status)
@@ -357,7 +450,7 @@ export const syncPaymentRecord = asyncHandler(async (req, res) => {
     {
       $set: {
         customerId: customer._id,
-        userId: targetUser._id,
+        userId: targetUserId || customer.userId,
         amount: Number(amount || 0),
         type: ['upi', 'cash', 'other'].includes(type) ? type : 'upi',
         utr: cleanUtr,
@@ -371,6 +464,34 @@ export const syncPaymentRecord = asyncHandler(async (req, res) => {
     },
     { upsert: true, new: true }
   )
+
+  // Activate any pending membership once payment is verified
+  if (normalizedStatus === 'verified') {
+    const pendingMembership = await Membership.findOne({
+      customerId: customer._id,
+      status: 'pending',
+    })
+      .populate('planId')
+      .sort({ createdAt: -1 })
+
+    if (pendingMembership) {
+      const verifiedAgg = await Payment.aggregate([
+        { $match: { customerId: customer._id, status: 'verified' } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ])
+      const totalVerifiedPaid = verifiedAgg[0]?.total || Number(amount || 0)
+      if (totalVerifiedPaid >= Number(pendingMembership.monthlyCharges || 0)) {
+        pendingMembership.status = 'active'
+        await pendingMembership.save()
+
+        const slots = pendingMembership.planId?.slots || []
+        await Customer.findByIdAndUpdate(customer._id, {
+          lunchQty: slots.includes('lunch') ? Math.max(1, customer.lunchQty || 1) : 0,
+          dinnerQty: slots.includes('dinner') ? Math.max(1, customer.dinnerQty || 1) : 0,
+        })
+      }
+    }
+  }
 
   res.status(201).json({ success: true, data: payment })
 })

@@ -6,14 +6,14 @@ import { PERMISSIONS } from '../config/roles'
 export default function AuthDebug() {
   const { user, loading, can } = useAuth()
 
-  if (loading) return <p className="p-8 text-sm text-stone-600">Checking Clerk auth state...</p>
+  if (loading) return <p className="p-8 text-sm text-stone-600">Checking session state...</p>
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-8">
       <div>
-        <h1 className="text-2xl font-bold text-stone-900">Clerk Auth &amp; Permission Inspector</h1>
+        <h1 className="text-2xl font-bold text-stone-900">Session &amp; Permission Inspector</h1>
         <p className="mt-1 text-xs text-stone-500">
-          Powered by Clerk (<code className="font-mono">publicMetadata.role</code>)
+          Role-based access (<code className="font-mono">role</code>)
         </p>
       </div>
 
@@ -22,7 +22,7 @@ export default function AuthDebug() {
           {user ? (
             <>
               Logged in as <strong>{user.name}</strong> (<code className="font-mono text-xs">{user.role}</code>)
-              <div className="mt-0.5 text-xs text-stone-500">Clerk ID: {user.clerkId}</div>
+              <div className="mt-0.5 text-xs text-stone-500">Account ID: {user.dbId || user.id}</div>
             </>
           ) : (
             'Not logged in'
@@ -34,7 +34,7 @@ export default function AuthDebug() {
           </SignOutButton>
         ) : (
           <SignInButton mode="modal">
-            <Button size="sm">Sign in with Clerk</Button>
+            <Button size="sm">Sign in</Button>
           </SignInButton>
         )}
       </div>

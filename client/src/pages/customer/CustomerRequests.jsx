@@ -34,13 +34,22 @@ export default function CustomerRequests() {
 
   if (!customer) return null
 
+  const minSkipThreshold = Number(settings.minSkipDaysForExtension ?? 3)
+  const skipDaysPreview =
+    form.type === 'skip' && form.startDate && form.endDate && form.endDate >= form.startDate
+      ? Math.floor(
+          (new Date(`${form.endDate}T00:00:00`) - new Date(`${form.startDate}T00:00:00`)) /
+            (24 * 60 * 60 * 1000)
+        ) + 1
+      : 1
+
   const handleSubmit = (e) => {
     e.preventDefault()
     try {
       submitMealRequest({
         customerId: customer.id,
         ...form,
-        endDate: form.type === 'pause' ? form.endDate : form.startDate,
+        endDate: form.type === 'pause' || form.type === 'skip' ? form.endDate : form.startDate,
       })
       success('Request submitted!')
       setForm((prev) => ({ ...prev, reason: '', quantity: 1 }))
@@ -92,7 +101,7 @@ export default function CustomerRequests() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <CalendarDatePicker
-              label={form.type === 'pause' ? 'Start Date' : 'Date'}
+              label={form.type === 'pause' || form.type === 'skip' ? 'Start Date' : 'Date'}
               minDate={today}
               value={form.startDate}
               onChange={(nextStart) =>
@@ -104,9 +113,9 @@ export default function CustomerRequests() {
               }
               required
             />
-            {form.type === 'pause' && (
+            {(form.type === 'pause' || form.type === 'skip') && (
               <CalendarDatePicker
-                label="Resume / End Date"
+                label={form.type === 'pause' ? 'Resume / End Date' : 'Skip End Date'}
                 minDate={form.startDate}
                 value={form.endDate}
                 onChange={(nextEnd) => setForm({ ...form, endDate: nextEnd })}
@@ -114,6 +123,12 @@ export default function CustomerRequests() {
               />
             )}
           </div>
+
+          {form.type === 'skip' && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Skipping <strong>{skipDaysPreview} {skipDaysPreview === 1 ? 'day' : 'days'}</strong>. Membership end date is extended only if total approved skipped days exceed <strong>{minSkipThreshold} days</strong>.
+            </p>
+          )}
 
           {(form.type === 'extra' || form.type === 'quantity_change') && (
             <Input

@@ -148,7 +148,7 @@ export default function CustomerProfile() {
         </p>
       </div>
 
-      {/* Quick Portal Switcher — shown only for users whose Clerk role grants multi-portal access */}
+      {/* Quick Portal Switcher — shown only for users whose account role grants multi-portal access */}
       {availableShortcuts.length > 1 && (
         <div className="rounded-xl border border-[#e7e2da] bg-white p-5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">

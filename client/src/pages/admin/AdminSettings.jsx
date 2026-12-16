@@ -205,6 +205,8 @@ export default function AdminSettings() {
           extraTiffinPrice: Number(form.extraTiffinPrice),
           extraTiffinCutoffMinutes: Number(form.extraTiffinCutoffMinutes),
           skipDayPolicy: form.skipDayPolicy,
+          minSkipDaysForExtension: Math.max(0, Number(form.minSkipDaysForExtension ?? 3)),
+          skipExtensionDays: Math.max(0, Number(form.skipExtensionDays ?? 0)),
           pauseApprovalRequired: Boolean(form.pauseApprovalRequired),
           screenshotRequired: Boolean(form.screenshotRequired),
           lunchWindow: (form.lunchWindow || '12:30 PM – 2:30 PM').trim(),
@@ -378,10 +380,31 @@ export default function AdminSettings() {
             value={form.skipDayPolicy}
             onChange={(e) => setForm({ ...form, skipDayPolicy: e.target.value })}
             options={[
-              { value: 'extend_end_date', label: 'Extend Membership End Date (+1 day)' },
+              { value: 'extend_end_date', label: 'Extend Membership End Date (When Skip > Threshold)' },
               { value: 'create_credit', label: 'Create Wallet Credit for Next Renewal' },
               { value: 'no_change', label: 'No Price or Date Adjustment' },
             ]}
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label="Minimum Skipped Days Required to Extend (> N days)"
+            type="number"
+            min={0}
+            max={30}
+            value={form.minSkipDaysForExtension ?? 3}
+            onChange={(e) => setForm({ ...form, minSkipDaysForExtension: Number(e.target.value) })}
+            required
+          />
+          <Input
+            label="Days to Extend Membership (0 = exact skipped days)"
+            type="number"
+            min={0}
+            max={60}
+            value={form.skipExtensionDays ?? 0}
+            onChange={(e) => setForm({ ...form, skipExtensionDays: Number(e.target.value) })}
+            required
           />
         </div>
 

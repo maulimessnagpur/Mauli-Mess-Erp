@@ -250,6 +250,18 @@ export default function CustomerPay() {
       setEditingAddress(true)
       return
     }
+    const isPaymentAlreadyCompleted =
+      (customer.monthlyCharges || 0) > 0 &&
+      ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) || customer.membershipStatus === 'active')
+    const hasPendingProof = myPayments.some((p) => p.status === 'pending')
+    if (isPaymentAlreadyCompleted) {
+      error('Payment is already completed and verified. You cannot update payment once completed.')
+      return
+    }
+    if (hasPendingProof) {
+      error('Your payment proof is already submitted and awaiting Admin verification.')
+      return
+    }
     try {
       submitPaymentProof({
         customerId: customer.id,
@@ -319,22 +331,39 @@ export default function CustomerPay() {
               </div>
 
               <div className="w-full sm:w-64">
-                <CalendarDatePicker
-                  label="Tiffin Start Date"
-                  value={customer.startDate || preselectedStart || today}
-                  minDate={today}
-                  align="right"
-                  onChange={(nextStart) => {
-                    assignOrRenewMembership(customer.id, {
-                      planId: selectedPlan.id,
-                      startDate: nextStart,
-                      reason: `Customer updated start date to ${nextStart}`,
-                      customerMeta: user,
-                      status: customer.membershipStatus === 'active' ? 'active' : 'pending_payment',
-                    })
-                    success(`Tiffin start date updated to ${formatReadableDate(nextStart)}.`)
-                  }}
-                />
+                {(customer.monthlyCharges || 0) > 0 &&
+                ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) ||
+                  customer.membershipStatus === 'active' ||
+                  myPayments.some((p) => p.status === 'pending')) ? (
+                  <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-right">
+                    <span className="block text-[11px] font-medium text-stone-500">
+                      Tiffin Start Date (Locked)
+                    </span>
+                    <p className="mt-0.5 text-sm font-bold text-stone-900">
+                      {formatReadableDate(customer.startDate || preselectedStart || today)}
+                    </p>
+                    <span className="text-[11px] font-medium text-emerald-700">
+                      Cannot change after payment
+                    </span>
+                  </div>
+                ) : (
+                  <CalendarDatePicker
+                    label="Tiffin Start Date"
+                    value={customer.startDate || preselectedStart || today}
+                    minDate={today}
+                    align="right"
+                    onChange={(nextStart) => {
+                      assignOrRenewMembership(customer.id, {
+                        planId: selectedPlan.id,
+                        startDate: nextStart,
+                        reason: `Customer updated start date to ${nextStart}`,
+                        customerMeta: user,
+                        status: 'pending_payment',
+                      })
+                      success(`Tiffin start date updated to ${formatReadableDate(nextStart)}.`)
+                    }}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -584,9 +613,34 @@ export default function CustomerPay() {
           className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-7"
         >
           <h2 className="text-base font-bold text-stone-900">Step 2: Submit Payment Proof</h2>
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Important: Uploading a screenshot or UTR does not confirm payment automatically. Admin marks it Verified after checking the bank statement.
-          </p>
+
+          {(customer.monthlyCharges || 0) > 0 &&
+          ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) ||
+            customer.membershipStatus === 'active') ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-950">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <div>
+                <p className="font-bold">Payment Completed &amp; Verified</p>
+                <p className="mt-0.5 text-emerald-800">
+                  Your membership payment has been completed and verified. Payment details and start date are now locked and cannot be updated.
+                </p>
+              </div>
+            </div>
+          ) : myPayments.some((p) => p.status === 'pending') ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <div>
+                <p className="font-bold">Payment Submitted — Under Admin Verification</p>
+                <p className="mt-0.5 text-amber-800">
+                  Your UTR proof is currently being verified. You cannot update or re-submit payment while verification is pending.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Important: Uploading a screenshot or UTR does not confirm payment automatically. Admin marks it Verified after checking the bank statement.
+            </p>
+          )}
 
           {(!savedMobileValid || !savedAddressValid || !savedAreaAvailability.isAvailable) && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-900">
@@ -649,19 +703,32 @@ export default function CustomerPay() {
             onChange={(e) => setNote(e.target.value)}
           />
 
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={uploadingProof || !canCompletePayment}
-          >
-            {uploadingProof
-              ? 'Uploading Screenshot...'
-              : !savedAddressValid
-                ? 'Save Delivery Address Above to Pay'
-                : !savedAreaAvailability.isAvailable
-                  ? 'Location Outside Mess Delivery Area'
-                  : 'Submit Proof for Verification'}
-          </Button>
+          {(() => {
+            const isPaidDone =
+              (customer.monthlyCharges || 0) > 0 &&
+              ((customer.paidAmount || 0) >= (customer.monthlyCharges || 0) ||
+                customer.membershipStatus === 'active')
+            const hasPending = myPayments.some((p) => p.status === 'pending')
+            return (
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={uploadingProof || !canCompletePayment || isPaidDone || hasPending}
+              >
+                {isPaidDone
+                  ? 'Payment Completed (Locked)'
+                  : hasPending
+                    ? 'Payment Proof Under Verification'
+                    : uploadingProof
+                      ? 'Uploading Screenshot...'
+                      : !savedAddressValid
+                        ? 'Save Delivery Address Above to Pay'
+                        : !savedAreaAvailability.isAvailable
+                          ? 'Location Outside Mess Delivery Area'
+                          : 'Submit Proof for Verification'}
+              </Button>
+            )
+          })()}
         </form>
       </div>
 

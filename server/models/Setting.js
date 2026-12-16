@@ -36,6 +36,11 @@ settingSchema.index({ category: 1 })
 export const defaultSettings = {
   // Payment settings
   'skip_day_policy': 'extend_end_date', // extend_end_date | create_credit | no_change
+  'skipDayPolicy': 'extend_end_date',
+  'minSkipDaysForExtension': 3,
+  'min_skip_days_for_extension': 3,
+  'skipExtensionDays': 0,
+  'skip_extension_days': 0,
   'pause_approval_required': true,
   'screenshot_required': false,
   'extra_tiffin_cutoff_minutes': 120,

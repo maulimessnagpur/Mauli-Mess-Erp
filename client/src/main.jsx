@@ -16,7 +16,14 @@ if (!clerkPublishableKey) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+    <ClerkProvider
+      publishableKey={clerkPublishableKey}
+      afterSignOutUrl="/"
+      appearance={{
+        layout: { unsafe_disableDevelopmentModeWarnings: true },
+        elements: { footer: { display: 'none' }, badge: { display: 'none' } },
+      }}
+    >
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>

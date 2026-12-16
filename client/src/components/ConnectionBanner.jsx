@@ -37,7 +37,7 @@ export function ConnectionBanner() {
       >
         <KeyRound className="h-4 w-4 shrink-0" />
         <span>
-          <strong>Clerk Session Sync Issue:</strong> {authSyncError}
+          <strong>Session Sync Issue:</strong> {authSyncError}
         </span>
         <button
           type="button"

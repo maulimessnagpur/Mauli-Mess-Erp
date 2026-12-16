@@ -195,11 +195,17 @@ router.get(
         planId: latestMembership?.planId?.code || null,
         lunchQty: myCustomer.lunchQty ?? 0,
         dinnerQty: myCustomer.dinnerQty ?? 0,
-        membershipStatus: latestMembership
-          ? latestMembership.status === 'pending'
-            ? 'pending_payment'
-            : latestMembership.status
-          : 'registered',
+        membershipStatus: (() => {
+          if (!latestMembership) return 'registered'
+          if (latestMembership.status === 'pending') {
+            if (verifiedPaid >= Number(latestMembership.monthlyCharges || 0) && Number(latestMembership.monthlyCharges || 0) > 0) {
+              void Membership.updateOne({ _id: latestMembership._id }, { $set: { status: 'active' } }).catch(() => {})
+              return 'active'
+            }
+            return 'pending_payment'
+          }
+          return latestMembership.status
+        })(),
         startDate: latestMembership?.startDate ? new Date(latestMembership.startDate).toISOString().slice(0, 10) : null,
         endDate: latestMembership?.endDate ? new Date(latestMembership.endDate).toISOString().slice(0, 10) : null,
         creditAmount: myCustomer.creditAmount || 0,
@@ -324,11 +330,18 @@ router.get(
           planId: latestMem?.planId?.code || null,
           lunchQty: c.lunchQty ?? 0,
           dinnerQty: c.dinnerQty ?? 0,
-          membershipStatus: latestMem
-            ? latestMem.status === 'pending'
-              ? 'pending_payment'
-              : latestMem.status
-            : 'registered',
+          membershipStatus: (() => {
+            if (!latestMem) return 'registered'
+            const cPaid = paidByCustomer.get(String(c._id)) || 0
+            if (latestMem.status === 'pending') {
+              if (cPaid >= Number(latestMem.monthlyCharges || 0) && Number(latestMem.monthlyCharges || 0) > 0) {
+                void Membership.updateOne({ _id: latestMem._id }, { $set: { status: 'active' } }).catch(() => {})
+                return 'active'
+              }
+              return 'pending_payment'
+            }
+            return latestMem.status
+          })(),
           startDate: latestMem?.startDate ? new Date(latestMem.startDate).toISOString().slice(0, 10) : null,
           endDate: latestMem?.endDate ? new Date(latestMem.endDate).toISOString().slice(0, 10) : null,
           creditAmount: c.creditAmount || 0,
@@ -543,6 +556,25 @@ router.post(
 
       case 'ASSIGN_MEMBERSHIP': {
         const { customer } = await resolveCustomerDoc(req.user, payload.customer)
+        if (req.user.role === 'customer') {
+          const activePaidMem = await Membership.findOne({
+            customerId: customer._id,
+            status: 'active',
+          }).sort({ createdAt: -1 })
+          if (activePaidMem && Number(activePaidMem.monthlyCharges || 0) > 0) {
+            const paidAgg = await Payment.aggregate([
+              { $match: { customerId: customer._id, status: 'verified' } },
+              { $group: { _id: null, total: { $sum: '$amount' } } },
+            ])
+            const verifiedTotal = paidAgg[0]?.total || 0
+            if (verifiedTotal >= Number(activePaidMem.monthlyCharges || 0)) {
+              return res.status(403).json({
+                success: false,
+                message: 'Start date cannot be changed once payment is completed.',
+              })
+            }
+          }
+        }
         const plan = await resolvePlanDoc({ code: payload.planId })
         if (!plan) return res.status(404).json({ success: false, message: 'Plan not found' })
 
@@ -613,8 +645,52 @@ router.post(
             await activeMem.save()
           }
           if (payload.type === 'skip' && activeMem) {
-            activeMem.endDate = new Date(activeMem.endDate.getTime() + 24 * 60 * 60 * 1000)
-            await activeMem.save()
+            const settingsList = await Setting.find({
+              key: {
+                $in: [
+                  'skipDayPolicy',
+                  'skip_day_policy',
+                  'minSkipDaysForExtension',
+                  'min_skip_days_for_extension',
+                  'skipExtensionDays',
+                  'skip_extension_days',
+                ],
+              },
+            }).lean()
+            const sMap = Object.fromEntries(settingsList.map((s) => [s.key, s.value]))
+            const policy = sMap.skipDayPolicy ?? sMap.skip_day_policy ?? 'extend_end_date'
+            const threshold = Number(sMap.minSkipDaysForExtension ?? sMap.min_skip_days_for_extension ?? 3)
+            const configuredExtendDays = Number(sMap.skipExtensionDays ?? sMap.skip_extension_days ?? 0)
+
+            if (policy === 'extend_end_date') {
+              const spanDays = (sDate, eDate) => {
+                const d1 = new Date(sDate)
+                const d2 = new Date(eDate || sDate)
+                if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime()) || d2 < d1) return 1
+                return Math.floor((d2.getTime() - d1.getTime()) / (24 * 60 * 60 * 1000)) + 1
+              }
+              const currentDays = latestReq ? spanDays(latestReq.startDate, latestReq.endDate) : 1
+              const otherApproved = await MealRequest.find({
+                customerId: customer._id,
+                requestType: 'skip',
+                status: 'approved',
+                ...(latestReq?._id ? { _id: { $ne: latestReq._id } } : {}),
+                ...(activeMem.startDate ? { startDate: { $gte: activeMem.startDate } } : {}),
+              }).lean()
+              const prevDays = otherApproved.reduce((sum, r) => sum + spanDays(r.startDate, r.endDate), 0)
+              const totalDays = prevDays + currentDays
+
+              if (totalDays > threshold) {
+                const extendBy =
+                  configuredExtendDays > 0
+                    ? configuredExtendDays
+                    : prevDays <= threshold
+                      ? totalDays
+                      : currentDays
+                activeMem.endDate = new Date(activeMem.endDate.getTime() + extendBy * 24 * 60 * 60 * 1000)
+                await activeMem.save()
+              }
+            }
           }
           if (payload.type === 'quantity_change') {
             await Customer.findByIdAndUpdate(customer._id, {

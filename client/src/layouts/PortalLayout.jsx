@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo'
 import LoadingScreen from '../components/LoadingScreen'
 import { APP_ICONS } from '../config/icons'
-import { UserButton } from '@clerk/react'
+import AccountMenu from '../components/AccountMenu'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
 import { erpApi } from '../api/erp.api'
@@ -288,7 +288,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                             </div>
                         )}
 
-                        <UserButton />
+                        <AccountMenu />
                     </div>
                 </header>
 
