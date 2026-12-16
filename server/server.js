@@ -70,10 +70,27 @@ app.use(helmet({
 }))
 
 // CORS configuration
+const allowedOrigins = (
+  process.env.NODE_ENV === 'production'
+    ? [
+        ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : []),
+        'https://merp-ten.vercel.app',
+      ]
+    : ['http://localhost:5173', 'http://localhost:5174']
+)
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean)
+
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production'
-    ? [process.env.CLIENT_URL, 'https://yourdomain.com', 'https://www.yourdomain.com'].filter(Boolean)
-    : ['http://localhost:5173', 'http://localhost:5174'],
+  origin: (origin, callback) => {
+    // Allow non-browser clients (curl, health checks, webhooks) with no Origin header
+    if (!origin) return callback(null, true)
+    const normalized = origin.replace(/\/$/, '')
+    if (allowedOrigins.includes(normalized)) {
+      return callback(null, true)
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`))
+  },
   credentials: true
 }))
 
