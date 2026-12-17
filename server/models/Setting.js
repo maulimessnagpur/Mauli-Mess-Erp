@@ -85,6 +85,11 @@ export const defaultSettings = {
   'dinner_time': '20:00-22:00',
   'extra_tiffin_price': 75,
   'extraTiffinPrice': 75,
+
+  // Public Home page Weekly Pure-Veg Rotation customization
+  'rotationTitle': 'This Week’s Pure-Veg Rotation',
+  'rotationSubtitle': 'Fresh Vidarbha flavours across Monday to Sunday',
+  'rotationFeaturedDays': ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
   'supportEmail': 'desk@maulimess.in',
   'monthlyRotationNotes': [
     {

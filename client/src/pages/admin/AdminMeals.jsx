@@ -40,6 +40,7 @@ export default function AdminMeals() {
     requests,
     weeklyMenu,
     saveMenuDay,
+    updateSettings,
     settings,
     today,
     getDailyMealSheet,
@@ -110,6 +111,15 @@ export default function AdminMeals() {
     })
   }
   const [savingMenu, setSavingMenu] = useState(false)
+  const [rotationForm, setRotationForm] = useState({
+    title: settings?.rotationTitle || 'This Week’s Pure-Veg Rotation',
+    subtitle: settings?.rotationSubtitle || 'Fresh Vidarbha flavours across Monday to Sunday',
+    featuredDays:
+      Array.isArray(settings?.rotationFeaturedDays) && settings.rotationFeaturedDays.length > 0
+        ? settings.rotationFeaturedDays
+        : ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
+  })
+  const [savingRotation, setSavingRotation] = useState(false)
 
   const sheet = useMemo(() => getDailyMealSheet(selectedDate), [getDailyMealSheet, selectedDate])
   const localForecast = useMemo(
@@ -996,6 +1006,92 @@ export default function AdminMeals() {
             </Button>
           </div>
         </form>
+
+        <div className="border-t border-stone-200 pt-4">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-stone-900">Home Page Rotation Display</h3>
+            <p className="text-xs text-stone-500">
+              Customize the heading, subtitle, and which days appear in the Home page preview strip.
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setSavingRotation(true)
+              try {
+                await updateSettings({
+                  rotationTitle: rotationForm.title.trim() || 'This Week’s Pure-Veg Rotation',
+                  rotationSubtitle:
+                    rotationForm.subtitle.trim() || 'Fresh Vidarbha flavours across Monday to Sunday',
+                  rotationFeaturedDays:
+                    rotationForm.featuredDays.length > 0
+                      ? rotationForm.featuredDays
+                      : ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
+                })
+                success('Home page rotation display updated!')
+              } catch (err) {
+                error(err?.userMessage || err?.message || 'Could not update rotation display.')
+              } finally {
+                setSavingRotation(false)
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Section Heading"
+                value={rotationForm.title}
+                onChange={(e) => setRotationForm((prev) => ({ ...prev, title: e.target.value }))}
+                placeholder="This Week’s Pure-Veg Rotation"
+              />
+              <Input
+                label="Section Subtitle"
+                value={rotationForm.subtitle}
+                onChange={(e) => setRotationForm((prev) => ({ ...prev, subtitle: e.target.value }))}
+                placeholder="Fresh Vidarbha flavours across Monday to Sunday"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+                Featured Days on Home Page
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => {
+                  const selected = rotationForm.featuredDays.includes(d)
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() =>
+                        setRotationForm((prev) => ({
+                          ...prev,
+                          featuredDays: selected
+                            ? prev.featuredDays.filter((item) => item !== d)
+                            : [...prev.featuredDays, d],
+                        }))
+                      }
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'border-brand-600 bg-brand-600 text-white'
+                          : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-50'
+                      }`}
+                    >
+                      {d.slice(0, 3)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" variant="secondary" size="sm" loading={savingRotation}>
+                Save Display Settings
+              </Button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   )

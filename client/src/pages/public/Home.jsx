@@ -71,7 +71,12 @@ const fadeUp = {
 export default function Home() {
   const { isLoggedIn } = useAuth()
   const { settings, deliveryZones, activeDeliveryZones, weeklyMenu } = useErp()
-  const menuPreview = (weeklyMenu || []).slice(0, 4)
+  const featuredDayNames = Array.isArray(settings.rotationFeaturedDays) && settings.rotationFeaturedDays.length > 0
+    ? settings.rotationFeaturedDays
+    : null
+  const menuPreview = featuredDayNames
+    ? (weeklyMenu || []).filter((d) => featuredDayNames.includes(d.day))
+    : (weeklyMenu || []).slice(0, 4)
   const [sloganIdx, setSloganIdx] = useState(0)
   const kitchenAreaName = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const kitchenFullLabel = settings.kitchenHubLabel || 'Dharampeth, Nagpur'
@@ -536,8 +541,8 @@ export default function Home() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-stone-900">This Week’s Pure-Veg Rotation</h2>
-              <p className="text-xs text-stone-500">Fresh Vidarbha flavours across Monday to Sunday</p>
+              <h2 className="text-xl font-bold text-stone-900">{settings.rotationTitle || 'This Week’s Pure-Veg Rotation'}</h2>
+              <p className="text-xs text-stone-500">{settings.rotationSubtitle || 'Fresh Vidarbha flavours across Monday to Sunday'}</p>
             </div>
             <Link to="/menu">
               <Button variant="secondary" size="sm">

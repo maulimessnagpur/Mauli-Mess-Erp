@@ -127,6 +127,9 @@ const INITIAL_SETTINGS = {
   dinnerWindow: '8:00 PM – 10:00 PM',
   supportPhone: '',
   whatsappNumber: '',
+  rotationTitle: 'This Week’s Pure-Veg Rotation',
+  rotationSubtitle: 'Fresh Vidarbha flavours across Monday to Sunday',
+  rotationFeaturedDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
 }
 
 function buildInitialData() {
