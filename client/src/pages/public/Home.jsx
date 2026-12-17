@@ -22,7 +22,6 @@ import Button from '../../components/ui/Button'
 import PureVegBadge from '../../components/PureVegBadge'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
-import { WEEKLY_MENU } from '../../data/weeklyMenu'
 import {
   evaluateDeliveryAvailability,
   reverseGeocodeNagpur,
@@ -71,7 +70,8 @@ const fadeUp = {
 
 export default function Home() {
   const { isLoggedIn } = useAuth()
-  const { settings, deliveryZones, activeDeliveryZones } = useErp()
+  const { settings, deliveryZones, activeDeliveryZones, weeklyMenu } = useErp()
+  const menuPreview = (weeklyMenu || []).slice(0, 4)
   const [sloganIdx, setSloganIdx] = useState(0)
   const kitchenAreaName = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const kitchenFullLabel = settings.kitchenHubLabel || 'Dharampeth, Nagpur'
@@ -505,8 +505,8 @@ export default function Home() {
             },
             {
               icon: ShieldCheck,
-              title: 'Live Dispatch & Rider Tracking',
-              desc: 'See when your Lunch or Dinner tiffin is Out for Delivery or Delivered with rider contact and timestamp updates.',
+              title: 'Live Dispatch Tracking',
+              desc: 'See when your Lunch or Dinner tiffin is Out for Delivery or Delivered with live timestamp updates.',
             },
           ].map((item, idx) => {
             const Icon = item.icon
@@ -548,7 +548,7 @@ export default function Home() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {WEEKLY_MENU.slice(0, 4).map((day) => (
+            {menuPreview.map((day) => (
               <div key={day.day} className="rounded-xl border border-[#e7e2da] bg-[#faf8f4] p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-stone-900">{day.day}</span>

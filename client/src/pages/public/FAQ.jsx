@@ -52,7 +52,7 @@ export default function FAQ() {
         }: ${zoneNames.join(', ')}.`
       : 'Check our Nagpur Zones page for currently active delivery areas.'
 
-    let skipPolicyDetail = ''
+    let skipPolicyDetail
     if (skipPolicy === 'extend_end_date') {
       const extendDesc =
         skipExtendDays > 0

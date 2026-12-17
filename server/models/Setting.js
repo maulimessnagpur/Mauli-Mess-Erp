@@ -84,7 +84,18 @@ export const defaultSettings = {
   'lunch_time': '12:30-14:30',
   'dinner_time': '20:00-22:00',
   'extra_tiffin_price': 75,
-  'extraTiffinPrice': 75
+  'extraTiffinPrice': 75,
+  'supportEmail': 'desk@maulimess.in',
+  'monthlyRotationNotes': [
+    {
+      week: 'Week 1 & 3',
+      highlight: 'Patodi Rassa, Saoji Paneer (mild spice), Zunka Bhakri, Sunday Shrikhand Thali',
+    },
+    {
+      week: 'Week 2 & 4',
+      highlight: 'Varan-Bhat Tup, Bharli Vangi, Dal Makhani, Sunday Gulab Jamun Special',
+    },
+  ]
 }
 
 const SETTING_ALIAS_GROUPS = [

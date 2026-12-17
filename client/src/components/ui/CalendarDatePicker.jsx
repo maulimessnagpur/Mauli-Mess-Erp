@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatReadableDate } from '../../utils/utils'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
-]
-const SHORT_MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ]
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 
@@ -35,14 +32,6 @@ function parseIsoParts(isoStr) {
   return { year: y, monthIndex: m - 1, day: d, iso: clean }
 }
 
-export function formatReadableDate(isoStr) {
-  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return 'Select date'
-  const [y, m, d] = isoStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d)
-  const dayName = dt.toLocaleDateString('en-IN', { weekday: 'short' })
-  return `${dayName}, ${String(d).padStart(2, '0')} ${SHORT_MONTHS[m - 1]} ${y}`
-}
-
 export default function CalendarDatePicker({
   label,
   value,
@@ -61,12 +50,6 @@ export default function CalendarDatePicker({
   const [viewYear, setViewYear] = useState(activeParts.year)
   const [viewMonth, setViewMonth] = useState(activeParts.monthIndex)
   const containerRef = useRef(null)
-
-  useEffect(() => {
-    const next = parseIsoParts(value || minDate || todayIso)
-    setViewYear(next.year)
-    setViewMonth(next.monthIndex)
-  }, [value, minDate, todayIso])
 
   useEffect(() => {
     if (!open) return
@@ -145,7 +128,16 @@ export default function CalendarDatePicker({
 
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          setOpen((prev) => {
+            if (!prev) {
+              const next = parseIsoParts(value || minDate || todayIso)
+              setViewYear(next.year)
+              setViewMonth(next.monthIndex)
+            }
+            return !prev
+          })
+        }}
         className="flex w-full items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm font-medium text-gray-900 shadow-2xs transition hover:border-brand-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
       >
         <span className="truncate">{formatReadableDate(value)}</span>

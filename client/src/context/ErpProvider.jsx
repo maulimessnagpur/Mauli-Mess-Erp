@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ErpContext } from './erpContext'
 import { erpApi } from '../api/erp.api'
-import { NAGPUR_ZONES, evaluateDeliveryAvailability, hasValidDeliveryAddress } from '../data/nagpurZones'
+import { evaluateDeliveryAvailability, hasValidDeliveryAddress } from '../data/nagpurZones'
 import useAuth from '../hooks/useAuth'
 import useToast from '../hooks/useToast'
 
@@ -18,80 +18,6 @@ function addDays(dateStr, days) {
   d.setDate(d.getDate() + days)
   return d.toISOString().slice(0, 10)
 }
-
-const INITIAL_PLANS = [
-  {
-    id: 'plan-ld-daily',
-    name: 'Lunch + Dinner (Daily)',
-    description: 'Complete home-style Lunch and Dinner delivered all 7 days a week across Nagpur.',
-    slots: ['lunch', 'dinner'],
-    schedule: 'daily',
-    durationDays: 30,
-    price: 3600,
-    popular: false,
-    active: true,
-  },
-  {
-    id: 'plan-ld-monsat',
-    name: 'Lunch + Dinner (Mon–Sat)',
-    description: 'Ideal for students and working professionals in Nagpur; Sundays off.',
-    slots: ['lunch', 'dinner'],
-    schedule: 'mon_sat',
-    durationDays: 30,
-    price: 3100,
-    popular: true,
-    active: true,
-  },
-  {
-    id: 'plan-l-daily',
-    name: 'Lunch Only (Daily)',
-    description: 'Fresh afternoon tiffin delivered to your office, hostel, or home every day.',
-    slots: ['lunch'],
-    schedule: 'daily',
-    durationDays: 30,
-    price: 1950,
-    popular: false,
-    active: true,
-  },
-  {
-    id: 'plan-l-monsat',
-    name: 'Lunch Only (Mon–Sat)',
-    description: 'Weekday & Saturday afternoon tiffin for offices in Sitabuldi, Civil Lines, and Hingna.',
-    slots: ['lunch'],
-    schedule: 'mon_sat',
-    durationDays: 30,
-    price: 1650,
-    popular: false,
-    active: true,
-  },
-  {
-    id: 'plan-d-daily',
-    name: 'Dinner Only (Daily)',
-    description: 'Light, comforting homestyle dinner delivered between 8:00 PM and 10:00 PM.',
-    slots: ['dinner'],
-    schedule: 'daily',
-    durationDays: 30,
-    price: 1950,
-    popular: false,
-    active: true,
-  },
-  {
-    id: 'plan-trial-15',
-    name: '15-Day Trial (Lunch + Dinner)',
-    description: 'Short trial pack with both Lunch and Dinner before committing to a monthly cycle.',
-    slots: ['lunch', 'dinner'],
-    schedule: 'daily',
-    durationDays: 15,
-    price: 1850,
-    popular: false,
-    active: true,
-  },
-]
-
-const DEFAULT_DELIVERY_ZONES = NAGPUR_ZONES.map((z) => ({
-  ...z,
-  available: z.available !== false,
-}))
 
 function parseWindowStartMinutes(windowStr, fallbackMinutes) {
   if (!windowStr || typeof windowStr !== 'string') return fallbackMinutes
@@ -142,28 +68,22 @@ function normalizeDeliveryZones(rawZones) {
     }
   }
   if (!Array.isArray(list) || list.length === 0) {
-    return DEFAULT_DELIVERY_ZONES
+    return []
   }
   return list
     .map((item, idx) => {
       if (typeof item === 'string') {
-        const matched = DEFAULT_DELIVERY_ZONES.find(
-          (z) => z.name.toLowerCase() === item.trim().toLowerCase()
-        )
-        return (
-          matched || {
-            id: `zone-${idx}-${item.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-            name: item.trim(),
-            hub: 'Nagpur',
-            pincode: '440010',
-            lat: 21.1458,
-            lng: 79.0882,
-            etaLunch: '12:45 PM',
-            etaDinner: '8:15 PM',
-            rider: 'Assigned Rider',
-            available: true,
-          }
-        )
+        return {
+          id: `zone-${idx}-${item.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          name: item.trim(),
+          hub: 'Nagpur',
+          pincode: '440010',
+          lat: 21.1458,
+          lng: 79.0882,
+          etaLunch: '12:45 PM',
+          etaDinner: '8:15 PM',
+          available: true,
+        }
       }
       return {
         id: item.id || `zone-${idx}-${String(item.name || 'area').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
@@ -174,7 +94,6 @@ function normalizeDeliveryZones(rawZones) {
         lng: Number(item.lng ?? 79.0882),
         etaLunch: String(item.etaLunch || '12:45 PM').trim(),
         etaDinner: String(item.etaDinner || '8:15 PM').trim(),
-        rider: String(item.rider || 'Assigned Rider').trim(),
         available: item.available !== false,
       }
     })
@@ -187,7 +106,7 @@ const INITIAL_SETTINGS = {
   kitchenAddress: 'Khare Town, Near Shankar Nagar Square, Dharampeth, Nagpur, Maharashtra 440010',
   kitchenLat: 21.1458,
   kitchenLng: 79.0882,
-  deliveryZones: DEFAULT_DELIVERY_ZONES,
+  deliveryZones: [],
   upiId: '',
   upiMerchantName: 'Mauli Mess Nagpur',
   upiQrLabel: 'Official Mauli Mess UPI QR',
@@ -212,7 +131,8 @@ const INITIAL_SETTINGS = {
 
 function buildInitialData() {
   return {
-    plans: INITIAL_PLANS,
+    plans: [],
+    weeklyMenu: [],
     settings: INITIAL_SETTINGS,
     settingLogs: [],
     settingsLastUpdatedAt: null,
@@ -342,16 +262,30 @@ export default function ErpProvider({ children }) {
     Promise.all([
       erpApi.getSettings().catch(() => null),
       erpApi.getSettingLogs().catch(() => null),
-    ]).then(([remoteSettings, logsPayload]) => {
+      erpApi.getZones(true).catch(() => null),
+      erpApi.getMenu().catch(() => null),
+      erpApi.getPlans().catch(() => null),
+    ]).then(([remoteSettings, logsPayload, remoteZones, remoteMenu, remotePlans]) => {
       if (cancelled) return
       setState((prev) => ({
         ...prev,
-        ...(remoteSettings
+        ...(Array.isArray(remotePlans) && remotePlans.length > 0
+          ? {
+              plans: remotePlans.map((p) => ({
+                ...p,
+                id: p.id || p.code || String(p._id),
+              })),
+            }
+          : {}),
+        ...(Array.isArray(remoteMenu) && remoteMenu.length > 0 ? { weeklyMenu: remoteMenu } : {}),
+        ...(remoteSettings || (Array.isArray(remoteZones) && remoteZones.length > 0)
           ? {
               settings: {
-                ...normalizeRemoteSettings(remoteSettings, prev.settings),
+                ...normalizeRemoteSettings(remoteSettings || {}, prev.settings),
                 deliveryZones: normalizeDeliveryZones(
-                  remoteSettings.deliveryZones ?? prev.settings.deliveryZones
+                  (Array.isArray(remoteZones) && remoteZones.length > 0 ? remoteZones : null) ??
+                    remoteSettings?.deliveryZones ??
+                    prev.settings.deliveryZones
                 ),
               },
             }
@@ -371,12 +305,7 @@ export default function ErpProvider({ children }) {
 
   // Hydrate ERP state from MongoDB whenever user logs in or retries connection
   useEffect(() => {
-    if (authLoading) return
-    if (!isLoggedIn || !user) {
-      setIsBootstrapping(false)
-      setHasBootstrapped(false)
-      return
-    }
+    if (authLoading || !isLoggedIn || !user) return
     let cancelled = false
 
     const hydrateFromMongo = async () => {
@@ -803,7 +732,7 @@ export default function ErpProvider({ children }) {
 
               const totalSkipDays = prevApprovedSkipDays + currentSkipDays
               if (totalSkipDays > threshold && c.endDate) {
-                let extendBy = 0
+                let extendBy
                 if (configuredExtendDays > 0) {
                   extendBy = configuredExtendDays
                 } else if (prevApprovedSkipDays <= threshold) {
@@ -1071,7 +1000,7 @@ export default function ErpProvider({ children }) {
         }
         skipProbability = Number(Math.max(0.02, Math.min(0.95, skipProbability)).toFixed(2))
 
-        let riskTier = 'confirmed'
+        let riskTier
         if (isConfirmedByMember || extraQty > 0 || skipProbability < 0.22) {
           riskTier = 'confirmed'
         } else if (skipProbability < 0.52) {
@@ -1272,26 +1201,6 @@ export default function ErpProvider({ children }) {
     []
   )
 
-  const assignRiderToDelivery = useCallback((deliveryId, rider) => {
-    const target = state.deliveries.find((d) => d.id === deliveryId)
-    const cust = target ? state.customers.find((c) => c.id === target.customerId) : null
-    if (target) {
-      void erpApi.dispatchErpAction('DELIVERY_UPDATE', { ...target, customer: cust, rider }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
-    }
-    setState((prev) => ({
-      ...prev,
-      deliveries: prev.deliveries.map((d) => (d.id === deliveryId ? { ...d, rider } : d)),
-    }))
-  }, [state.deliveries, state.customers])
-
-  const bulkAssignRiderByArea = useCallback((area, rider) => {
-    void erpApi.dispatchErpAction('BULK_ASSIGN_RIDER', { date: toIsoDate(0), area, rider }).catch((err) => { if (err?.userMessage) toastError(err.userMessage) })
-    setState((prev) => ({
-      ...prev,
-      deliveries: prev.deliveries.map((d) => (d.area === area ? { ...d, rider } : d)),
-    }))
-  }, [])
-
   const updateDeliveryStatus = useCallback((deliveryId, status, note = '') => {
     const nowTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
     const targetDel = state.deliveries.find((d) => d.id === deliveryId)
@@ -1406,7 +1315,7 @@ export default function ErpProvider({ children }) {
       void erpApi
         .syncPaymentRecord({
           customerDbId: customer.dbId || null,
-          customerEmail: customer.email || authUser?.email || '',
+          customerEmail: customer.email || user?.email || '',
           customerMobile: customer.mobile,
           amount: Number(amount),
           type: 'upi',
@@ -1773,6 +1682,23 @@ export default function ErpProvider({ children }) {
     }))
   }, [])
 
+  const saveMenuDay = useCallback(async (day, payload) => {
+    const saved = await erpApi.updateMenuDay(day, payload)
+    setState((prev) => {
+      const list = Array.isArray(prev.weeklyMenu) ? prev.weeklyMenu : []
+      const exists = list.some((m) => m.day === day)
+      return {
+        ...prev,
+        weeklyMenu: exists ? list.map((m) => (m.day === day ? saved : m)) : [...list, saved],
+      }
+    })
+    return saved
+  }, [])
+
+  const submitInquiry = useCallback(async (payload) => {
+    return erpApi.submitInquiry(payload)
+  }, [])
+
   const toggleStaffStatus = useCallback((staffId) => {
     const targetStaff = state.staff.find((s) => s.id === staffId)
     if (targetStaff) {
@@ -1790,6 +1716,9 @@ export default function ErpProvider({ children }) {
   const value = useMemo(
     () => ({
       ...state,
+      weeklyMenu: state.weeklyMenu || [],
+      saveMenuDay,
+      submitInquiry,
       settingLogs: state.settingLogs || [],
       settingsLastUpdatedAt: state.settingsLastUpdatedAt || null,
       deliveryZones,
@@ -1797,9 +1726,10 @@ export default function ErpProvider({ children }) {
       today: toIsoDate(0),
       isOnline,
       serverStatus,
+      authSyncError,
       syncError,
-      isBootstrapping,
-      hasBootstrapped,
+      isBootstrapping: Boolean(isLoggedIn && user && isBootstrapping),
+      hasBootstrapped: Boolean(isLoggedIn && user && hasBootstrapped),
       retrySync,
       getCustomerForUser,
       addCustomer,
@@ -1813,8 +1743,6 @@ export default function ErpProvider({ children }) {
       nudgeHighSkipRiskMembers,
       confirmOrSkipNudgedMeal,
       recordKitchenShiftSurplus,
-      assignRiderToDelivery,
-      bulkAssignRiderByArea,
       updateDeliveryStatus,
       submitPaymentProof,
       verifyOrRejectPayment,
@@ -1835,6 +1763,7 @@ export default function ErpProvider({ children }) {
       activeDeliveryZones,
       isOnline,
       serverStatus,
+      authSyncError,
       syncError,
       isBootstrapping,
       hasBootstrapped,
@@ -1851,8 +1780,6 @@ export default function ErpProvider({ children }) {
       nudgeHighSkipRiskMembers,
       confirmOrSkipNudgedMeal,
       recordKitchenShiftSurplus,
-      assignRiderToDelivery,
-      bulkAssignRiderByArea,
       updateDeliveryStatus,
       submitPaymentProof,
       verifyOrRejectPayment,
@@ -1866,6 +1793,8 @@ export default function ErpProvider({ children }) {
       markNotificationsRead,
       addStaffMember,
       toggleStaffStatus,
+      saveMenuDay,
+      submitInquiry,
     ]
   )
 

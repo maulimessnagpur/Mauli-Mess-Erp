@@ -7,7 +7,6 @@ import AccountMenu from '../components/AccountMenu'
 import useAuth from '../hooks/useAuth'
 import useErp from '../hooks/useErp'
 import { ROLE_HOME } from '../config/roles'
-import { NAGPUR_ZONES } from '../data/nagpurZones'
 import PureVegBadge from '../components/PureVegBadge'
 import Button from '../components/ui/Button'
 import api from '../api/axios'
@@ -75,7 +74,7 @@ export default function PublicLayout() {
         )
     }, [plans, estSlots, estSchedule])
 
-    const zoneOptions = activeDeliveryZones.length > 0 ? activeDeliveryZones : NAGPUR_ZONES
+    const zoneOptions = activeDeliveryZones || []
     const selectedZone = useMemo(
         () => zoneOptions.find((z) => z.name === estZoneName) || zoneOptions[0],
         [zoneOptions, estZoneName]

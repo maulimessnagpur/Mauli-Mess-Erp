@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -29,20 +29,18 @@ export default function Areas() {
   const { deliveryZones, settings } = useErp()
   const [selectedHub, setSelectedHub] = useState('All Zones')
   const [zoneFilter, setZoneFilter] = useState('')
-  const [activeZone, setActiveZone] = useState(deliveryZones[0])
+  const [activeZone, setActiveZone] = useState(null)
+  const resolvedActiveZone = useMemo(() => {
+    if (!deliveryZones.length) return null
+    if (activeZone && deliveryZones.some((z) => z.id === activeZone.id)) return activeZone
+    return deliveryZones[0]
+  }, [deliveryZones, activeZone])
   const [nominatimQuery, setNominatimQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [locating, setLocating] = useState(false)
   const [osmPin, setOsmPin] = useState(null)
   const [availabilityResult, setAvailabilityResult] = useState(null)
   const [searchError, setSearchError] = useState('')
-
-  useEffect(() => {
-    if (!deliveryZones.length) return
-    if (!activeZone || !deliveryZones.some((z) => z.id === activeZone.id)) {
-      setActiveZone(deliveryZones[0])
-    }
-  }, [deliveryZones, activeZone])
 
   const hubs = useMemo(
     () => ['All Zones', ...new Set(deliveryZones.map((z) => z.hub))],
@@ -69,7 +67,7 @@ export default function Areas() {
     })
   }, [deliveryZones, selectedHub, zoneFilter])
 
-  const currentZone = activeZone || deliveryZones[0]
+  const currentZone = resolvedActiveZone || deliveryZones[0]
   const mapLat = osmPin ? osmPin.lat : currentZone?.lat ?? 21.1458
   const mapLng = osmPin ? osmPin.lng : currentZone?.lng ?? 79.0882
   const mapLabel = osmPin
@@ -280,8 +278,7 @@ export default function Areas() {
                   <p className="pt-1 text-xs font-medium text-emerald-800">
                     Matched Zone: <strong>{availabilityResult.zone.name}</strong> ({availabilityResult.zone.pincode}) ·
                     Lunch ETA <strong>{availabilityResult.zone.etaLunch}</strong> · Dinner ETA{' '}
-                    <strong>{availabilityResult.zone.etaDinner}</strong> · Rider:{' '}
-                    <strong>{availabilityResult.zone.rider}</strong>
+                    <strong>{availabilityResult.zone.etaDinner}</strong>
                   </p>
                 )}
               </div>
@@ -403,11 +400,11 @@ export default function Areas() {
               <div className="flex items-center gap-2 text-stone-700">
                 <Truck className="h-4 w-4 text-brand-700" />
                 <span>
-                  {availabilityResult?.isAvailable === false ? 'Nearest Zone:' : 'Assigned Rider:'}{' '}
+                  {availabilityResult?.isAvailable === false ? 'Nearest Zone:' : 'Delivery Hub:'}{' '}
                   <strong>
                     {availabilityResult?.isAvailable === false
                       ? availabilityResult.nearestActiveZone?.name
-                      : currentZone?.rider || 'Assigned Rider'}
+                      : currentZone?.hub || 'Nagpur'}
                   </strong>
                 </span>
               </div>

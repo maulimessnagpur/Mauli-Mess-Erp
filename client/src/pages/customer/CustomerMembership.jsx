@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Calendar, CalendarCheck2, Check, MapPin } from 'lucide-react'
 import { evaluateDeliveryAvailability, hasValidDeliveryAddress } from '../../data/nagpurZones'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
-import CalendarDatePicker, { formatReadableDate } from '../../components/ui/CalendarDatePicker'
+import CalendarDatePicker from '../../components/ui/CalendarDatePicker'
+import { formatReadableDate } from '../../utils/utils'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
@@ -45,26 +46,20 @@ export default function CustomerMembership() {
 
   const hasActiveOrPendingPlan = Boolean(currentPlan && effectiveStatus !== 'registered')
   const [selectedPlanId, setSelectedPlanId] = useState(preselectedPlanId || customer?.planId || plans[0]?.id)
-  const [chosenStartDate, setChosenStartDate] = useState(() => {
-    if (customer?.startDate && customer.startDate >= today) return customer.startDate
-    return today
-  })
-
-  useEffect(() => {
-    if (customer?.startDate && customer.startDate >= today) {
-      setChosenStartDate(customer.startDate)
-    }
-  }, [customer?.startDate, today])
+  const [chosenStartDateOverride, setChosenStartDate] = useState(null)
+  const chosenStartDate =
+    chosenStartDateOverride ??
+    (customer?.startDate && customer.startDate >= today ? customer.startDate : today)
 
   const highlightedPlan = useMemo(
     () => plans.find((p) => p.id === selectedPlanId) || plans[0] || null,
     [plans, selectedPlanId]
   )
 
-  const estimatedEndDate = useMemo(() => {
-    if (!highlightedPlan || !chosenStartDate) return ''
-    return addDaysToIso(chosenStartDate, highlightedPlan.durationDays || 30)
-  }, [highlightedPlan, chosenStartDate])
+  const estimatedEndDate =
+    highlightedPlan && chosenStartDate
+      ? addDaysToIso(chosenStartDate, highlightedPlan.durationDays || 30)
+      : ''
 
   if (!customer) return null
 

@@ -81,10 +81,6 @@ export default function ClockTimePicker({
     commit({ ...parsed, minute: nextMin })
   }
 
-  const activeIndex =
-    mode === 'hour'
-      ? parsed.hour % 12
-      : Math.round(parsed.minute / 5) % 12
   const handAngleDeg = mode === 'hour' ? (parsed.hour % 12) * 30 : parsed.minute * 6
 
   return (

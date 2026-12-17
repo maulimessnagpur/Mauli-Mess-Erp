@@ -29,6 +29,16 @@ export function formatDate(date) {
   })
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function formatReadableDate(isoStr) {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return 'Select date'
+  const [y, m, d] = isoStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  const dayName = dt.toLocaleDateString('en-IN', { weekday: 'short' })
+  return `${dayName}, ${String(d).padStart(2, '0')} ${SHORT_MONTHS[m - 1]} ${y}`
+}
+
 // Format date and time
 export function formatDateTime(date) {
   if (!date) return 'N/A'

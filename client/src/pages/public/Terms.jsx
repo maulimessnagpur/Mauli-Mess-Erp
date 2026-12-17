@@ -35,7 +35,7 @@ export default function Terms() {
           .join(' and ')} cycles from the confirmed start date.`
       : 'Monthly plans run on 30-day cycles (15 days for Trial packs) from the confirmed start date.'
 
-  let skipPolicyClause = ''
+  let skipPolicyClause
   if (skipPolicy === 'extend_end_date') {
     const extensionAmount =
       skipExtendDays > 0

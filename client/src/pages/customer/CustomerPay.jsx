@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, CalendarCheck2, CheckCircle2, LocateFixed, MapPin, ShieldAlert } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
-import CalendarDatePicker, { formatReadableDate } from '../../components/ui/CalendarDatePicker'
+import CalendarDatePicker from '../../components/ui/CalendarDatePicker'
+import { formatReadableDate } from '../../utils/utils'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
@@ -45,40 +46,41 @@ export default function CustomerPay() {
   const defaultAmount = pendingDue > 0 ? pendingDue : selectedPlan?.price || 0
   const myPayments = payments.filter((p) => p.customerId === customer?.id)
 
-  const [amount, setAmount] = useState(defaultAmount)
+  const [amountDraft, setAmount] = useState(null)
+  const amount = amountDraft ?? defaultAmount
   const [utr, setUtr] = useState('')
   const [note, setNote] = useState('')
   const [screenshotUrl, setScreenshotUrl] = useState(null)
   const [uploadingProof, setUploadingProof] = useState(false)
 
   // Delivery address, mobile & area verification state
-  const [addressDraft, setAddressDraft] = useState({
+  const [addressOverrides, setAddressOverrides] = useState({})
+  const addressDraft = {
     mobile: customer?.mobile || '',
     area: customer?.area || 'Dharampeth',
     address: customer?.address || '',
     deliveryInstructions: customer?.deliveryInstructions || '',
     lat: customer?.lat ?? 21.1422,
     lng: customer?.lng ?? 79.0626,
-  })
+    ...addressOverrides,
+  }
+  const setAddressDraft = (updater) => {
+    setAddressOverrides((prev) => {
+      const base = {
+        mobile: customer?.mobile || '',
+        area: customer?.area || 'Dharampeth',
+        address: customer?.address || '',
+        deliveryInstructions: customer?.deliveryInstructions || '',
+        lat: customer?.lat ?? 21.1422,
+        lng: customer?.lng ?? 79.0626,
+        ...prev,
+      }
+      return typeof updater === 'function' ? updater(base) : updater
+    })
+  }
   const [editingAddress, setEditingAddress] = useState(false)
   const [savingAddress, setSavingAddress] = useState(false)
   const [fetchingGps, setFetchingGps] = useState(false)
-
-  useEffect(() => {
-    setAmount(defaultAmount)
-  }, [defaultAmount])
-
-  useEffect(() => {
-    if (!customer) return
-    setAddressDraft({
-      mobile: customer.mobile || '',
-      area: customer.area || 'Dharampeth',
-      address: customer.address || '',
-      deliveryInstructions: customer.deliveryInstructions || '',
-      lat: customer.lat ?? 21.1422,
-      lng: customer.lng ?? 79.0626,
-    })
-  }, [customer?.id, customer?.mobile, customer?.area, customer?.address, customer?.deliveryInstructions, customer?.lat, customer?.lng])
 
   const savedMobileValid = useMemo(
     () => /^[6-9]\d{9}$/.test(String(customer?.mobile || '').replace(/\D/g, '')),
@@ -513,7 +515,7 @@ export default function CustomerPay() {
               />
 
               <Input
-                label="Gate / Rider Instructions (Optional)"
+                label="Gate / Delivery Instructions (Optional)"
                 placeholder="e.g. Ring bell on 2nd floor, leave at security gate"
                 value={addressDraft.deliveryInstructions}
                 onChange={(e) =>

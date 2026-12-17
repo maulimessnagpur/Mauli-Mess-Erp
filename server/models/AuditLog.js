@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from 'mongoose'
 
 const auditLogSchema = new mongoose.Schema(
   {
@@ -34,6 +34,7 @@ const auditLogSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
-);
+)
 
-export const AuditLog = mongoose.model('AuditLog', auditLogSchema);
+export const AuditLog = mongoose.model('AuditLog', auditLogSchema)
+export default AuditLog

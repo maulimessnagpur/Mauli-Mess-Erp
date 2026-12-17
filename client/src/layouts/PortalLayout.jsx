@@ -9,9 +9,9 @@ import useErp from '../hooks/useErp'
 import { erpApi } from '../api/erp.api'
 
 export default function PortalLayout({ title, sections, quickAction }) {
+    const navigate = useNavigate()
     const [open, setOpen] = useState(false)
     const [notifOpen, setNotifOpen] = useState(false)
-    const navigate = useNavigate()
     const { user, switchRole, allowedRoles = ['customer'] } = useAuth()
     const [aiConnected, setAiConnected] = useState(null)
 
@@ -50,11 +50,6 @@ export default function PortalLayout({ title, sections, quickAction }) {
             ? 'bg-brand-600 text-white shadow-xs'
             : 'text-stone-700 hover:bg-[#f3efe7] hover:text-stone-900'
         }`
-
-    const handleLogout = async () => {
-        await logout()
-        navigate('/login')
-    }
 
     const sidebarBody = (
         <div className="flex h-full flex-col">

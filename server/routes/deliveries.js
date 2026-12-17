@@ -1,7 +1,6 @@
 import express from 'express'
 import Delivery from '../models/Delivery.js'
 import Customer from '../models/Customer.js'
-import User from '../models/User.js'
 import { generateDailyMealSheet } from '../services/mealSheetService.js'
 import { authenticate, authorize, asyncHandler } from '../middleware/auth.js'
 
@@ -14,7 +13,6 @@ router.get(
     const date = req.query.date || new Date().toISOString().slice(0, 10)
     const filter = { date }
     if (req.query.slot) filter.slot = req.query.slot
-    if (req.user.role === 'delivery') filter.assignedTo = req.user._id
     if (req.user.role === 'customer') {
       const customer = await Customer.findOne({ userId: req.user._id }).lean()
       if (!customer) return res.json({ success: true, data: [] })
@@ -65,23 +63,6 @@ router.post(
     }
 
     res.status(201).json({ success: true, data: created })
-  })
-)
-
-router.patch(
-  '/bulk-assign',
-  authenticate,
-  authorize('super_admin', 'admin', 'manager'),
-  asyncHandler(async (req, res) => {
-    const { date, area, riderId } = req.body
-    const rider = await User.findById(riderId).lean()
-    if (!rider) return res.status(404).json({ success: false, message: 'Rider not found' })
-
-    const result = await Delivery.updateMany(
-      { date, area },
-      { $set: { assignedTo: rider._id, riderName: rider.name } }
-    )
-    res.json({ success: true, modified: result.modifiedCount })
   })
 )
 

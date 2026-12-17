@@ -37,7 +37,6 @@ export const erpApi = {
 
   getDeliveries: (params) => api.get('/deliveries', { params }).then((r) => r.data.data),
   generateDeliveries: (date) => api.post('/deliveries/generate', { date }).then((r) => r.data.data),
-  bulkAssignDeliveries: (payload) => api.patch('/deliveries/bulk-assign', payload).then((r) => r.data),
   updateDeliveryStatus: (id, payload) => api.patch(`/deliveries/${id}/status`, payload).then((r) => r.data.data),
 
   getPayments: (params) => api.get('/payments', { params }).then((r) => r.data.data),
@@ -66,4 +65,18 @@ export const erpApi = {
   getNotifications: () => api.get('/notifications').then((r) => r.data.data),
   markNotificationsRead: () => api.patch('/notifications/read-all').then((r) => r.data),
   getDashboardReport: () => api.get('/reports/dashboard').then((r) => r.data.data),
+
+  getZones: (all = false) =>
+    api.get('/zones', { params: all ? { all: 'true' } : {} }).then((r) => r.data.data),
+  createZone: (payload) => api.post('/zones', payload).then((r) => r.data.data),
+  updateZone: (id, payload) => api.patch(`/zones/${id}`, payload).then((r) => r.data.data),
+  deleteZone: (id) => api.delete(`/zones/${id}`).then((r) => r.data),
+
+  getMenu: () => api.get('/menu').then((r) => r.data.data),
+  updateMenuDay: (day, payload) =>
+    api.put(`/menu/${encodeURIComponent(day)}`, payload).then((r) => r.data.data),
+
+  submitInquiry: (payload) => api.post('/inquiries', payload).then((r) => r.data.data),
+  getInquiries: () => api.get('/inquiries').then((r) => r.data.data),
+  updateInquiry: (id, payload) => api.patch(`/inquiries/${id}`, payload).then((r) => r.data.data),
 }

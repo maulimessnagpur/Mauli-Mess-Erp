@@ -1,4 +1,4 @@
-import { AuditLog } from '../models/AuditLog.js';
+import { AuditLog } from '../models/AuditLog.js'
 
 export const logAction = async ({
   req = null,
@@ -9,7 +9,7 @@ export const logAction = async ({
   details = {},
 }) => {
   try {
-    const resolvedActor = actor || req?.user || null;
+    const resolvedActor = actor || req?.user || null
     await AuditLog.create({
       actorId: resolvedActor?._id || null,
       actorRole: resolvedActor?.role || 'anonymous',
@@ -18,8 +18,8 @@ export const logAction = async ({
       entityId,
       details,
       ipAddress: req?.ip || null,
-    });
+    })
   } catch (err) {
-    console.error('[AuditLog Error]:', err.message);
+    console.error('[AuditLog Error]:', err.message)
   }
-};
+}

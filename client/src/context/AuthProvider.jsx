@@ -21,17 +21,17 @@ export default function AuthProvider({ children }) {
   const { isLoaded: authLoaded, isSignedIn, getToken, signOut } = useClerkAuth()
   const { isLoaded: userLoaded, user: clerkUser } = useClerkUser()
   const [dbUser, setDbUser] = useState(null)
-  const [tokenReady, setTokenReady] = useState(false)
-  const syncedClerkIdRef = useRef(null)
+  const [syncedClerkId, setSyncedClerkId] = useState(null)
   const authStateRef = useRef({ isSignedIn: false, getToken: null })
-  authStateRef.current = { isSignedIn: Boolean(isSignedIn), getToken }
 
-  // Register token getter synchronously so child effects never fire unauthenticated API calls
-  setAuthTokenGetter(async () => {
-    const { isSignedIn: signedIn, getToken: fetchToken } = authStateRef.current
-    if (!signedIn || typeof fetchToken !== 'function') return null
-    return fetchToken()
-  })
+  useEffect(() => {
+    authStateRef.current = { isSignedIn: Boolean(isSignedIn), getToken }
+    setAuthTokenGetter(async () => {
+      const { isSignedIn: signedIn, getToken: fetchToken } = authStateRef.current
+      if (!signedIn || typeof fetchToken !== 'function') return null
+      return fetchToken()
+    })
+  }, [isSignedIn, getToken])
 
   const [roleOverride, setRoleOverride] = useState(() => {
     try {
@@ -43,33 +43,26 @@ export default function AuthProvider({ children }) {
 
   // Automatically sync & persist authenticated Clerk user in MongoDB on login
   useEffect(() => {
-    if (!authLoaded || !userLoaded) return
-    if (!isSignedIn || !clerkUser) {
-      syncedClerkIdRef.current = null
-      setDbUser(null)
-      setTokenReady(true)
-      return
-    }
-    if (syncedClerkIdRef.current === clerkUser.id) {
-      setTokenReady(true)
-      return
-    }
+    if (!authLoaded || !userLoaded || !isSignedIn || !clerkUser) return
+    if (syncedClerkId === clerkUser.id) return
 
     let cancelled = false
     const syncUserToDatabase = async () => {
       try {
         const token = await getToken()
         if (cancelled) return
-        setTokenReady(true)
-        if (!token) return
+        if (!token) {
+          setSyncedClerkId(clerkUser.id)
+          return
+        }
         const profile = await getMe()
         if (!cancelled && profile) {
-          syncedClerkIdRef.current = clerkUser.id
           setDbUser(profile)
         }
       } catch (err) {
-        if (!cancelled) setTokenReady(true)
         console.warn('[AuthProvider] Could not sync user to database:', err?.response?.data?.message || err.message)
+      } finally {
+        if (!cancelled) setSyncedClerkId(clerkUser.id)
       }
     }
 
@@ -77,7 +70,10 @@ export default function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [authLoaded, userLoaded, isSignedIn, clerkUser, getToken])
+  }, [authLoaded, userLoaded, isSignedIn, clerkUser, getToken, syncedClerkId])
+
+  const effectiveDbUser = isSignedIn ? dbUser : null
+  const tokenReady = !isSignedIn || syncedClerkId === clerkUser?.id
 
   const refreshDbUser = useCallback(async () => {
     if (!isSignedIn) return null
@@ -93,9 +89,9 @@ export default function AuthProvider({ children }) {
   // Only trust server-controlled publicMetadata.role or DB role (never client-editable unsafeMetadata)
   const baseRole = useMemo(() => {
     if (!isSignedIn || !clerkUser) return 'customer'
-    const metadataRole = clerkUser.publicMetadata?.role || dbUser?.role
+    const metadataRole = clerkUser.publicMetadata?.role || effectiveDbUser?.role
     return VALID_ROLES.includes(metadataRole) ? metadataRole : 'customer'
-  }, [clerkUser, isSignedIn, dbUser])
+  }, [clerkUser, isSignedIn, effectiveDbUser])
 
   const allowedRoles = useMemo(
     () => ALLOWED_PREVIEW_ROLES[baseRole] || ['customer'],
@@ -130,20 +126,20 @@ export default function AuthProvider({ children }) {
 
     return {
       id: clerkUser.id,
-      dbId: dbUser?.id || null,
+      dbId: effectiveDbUser?.id || null,
       clerkId: clerkUser.id,
-      name: dbUser?.name || clerkUser.fullName || clerkUser.firstName || clerkUser.username || 'Mauli Member',
-      mobile: dbUser?.mobile || clerkUser.primaryPhoneNumber?.phoneNumber?.replace(/^\+91/, '') || '',
-      email: dbUser?.email || clerkUser.primaryEmailAddress?.emailAddress || '',
-      avatar: clerkUser.imageUrl || dbUser?.avatar || null,
+      name: effectiveDbUser?.name || clerkUser.fullName || clerkUser.firstName || clerkUser.username || 'Mauli Member',
+      mobile: effectiveDbUser?.mobile || clerkUser.primaryPhoneNumber?.phoneNumber?.replace(/^\+91/, '') || '',
+      email: effectiveDbUser?.email || clerkUser.primaryEmailAddress?.emailAddress || '',
+      avatar: clerkUser.imageUrl || effectiveDbUser?.avatar || null,
       role,
       baseRole,
     }
-  }, [clerkUser, dbUser, isSignedIn, roleOverride, allowedRoles, baseRole])
+  }, [clerkUser, effectiveDbUser, isSignedIn, roleOverride, allowedRoles, baseRole])
 
   const logout = useCallback(async () => {
     setRoleOverride('')
-    syncedClerkIdRef.current = null
+    setSyncedClerkId(null)
     setDbUser(null)
     try {
       sessionStorage.removeItem(ROLE_OVERRIDE_KEY)
@@ -166,7 +162,7 @@ export default function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
-      dbUser,
+      dbUser: effectiveDbUser,
       refreshDbUser,
       loading,
       isLoggedIn: Boolean(user),
@@ -176,7 +172,7 @@ export default function AuthProvider({ children }) {
       allowedRoles,
       baseRole,
     }),
-    [user, dbUser, refreshDbUser, loading, logout, can, switchRole, allowedRoles, baseRole]
+    [user, effectiveDbUser, refreshDbUser, loading, logout, can, switchRole, allowedRoles, baseRole]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

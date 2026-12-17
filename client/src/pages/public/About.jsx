@@ -54,7 +54,7 @@ export default function About() {
         {[
           { icon: ShieldCheck, title: 'Daily Hygiene', desc: 'Sanitized prep counters and leak-proof thermal containers.' },
           { icon: Clock, title: 'Reliable Windows', desc: 'Dispatched strictly in Lunch and Dinner route batches.' },
-          { icon: Truck, title: 'Zone Riders', desc: 'Dedicated Nagpur delivery staff assigned per locality.' },
+          { icon: Truck, title: 'Zone Coverage', desc: 'Organized Nagpur delivery routes covering 22 localities.' },
           { icon: HeartHandshake, title: 'Fair Policies', desc: 'Clear skip-day extension and transparent billing records.' },
         ].map((item) => {
           const Icon = item.icon

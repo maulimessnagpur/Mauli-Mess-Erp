@@ -19,12 +19,6 @@ const deliverySchema = new mongoose.Schema(
     instructions: { type: String, default: '' },
     lat: { type: Number, default: 21.1458 },
     lng: { type: Number, default: 79.0882 },
-    assignedTo: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      default: null,
-    },
-    riderName: { type: String, default: 'Unassigned' },
     status: {
       type: String,
       enum: ['pending', 'out_for_delivery', 'delivered', 'not_delivered'],
@@ -37,7 +31,6 @@ const deliverySchema = new mongoose.Schema(
 )
 
 deliverySchema.index({ date: 1, slot: 1, area: 1 })
-deliverySchema.index({ assignedTo: 1, date: 1 })
 
 const Delivery = mongoose.model('Delivery', deliverySchema)
 export default Delivery

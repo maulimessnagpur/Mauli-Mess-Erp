@@ -19,52 +19,27 @@ import Table from '../../components/ui/Table'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 import { erpApi } from '../../api/erp.api'
-import { WEEKLY_MENU } from '../../data/weeklyMenu'
 
-const SABJI_OPTIONS = [
-  'Aloo Gobi Bhaji',
-  'Matar Paneer',
-  'Bhindi Fry',
-  'Aloo Matar',
-  'Dry Methi Sabzi',
-  'Baingan Bharta',
-  'Cabbage Peas',
-  'Chana Masala',
-  'Patodi Rassa',
-  'Mixed Veg Curry',
-  'Bhendi Masala',
-  'Paneer Butter Masala',
-]
-
-const DAL_OPTIONS = [
-  'Varhadi Dal Fry',
-  'Toor Dal Tadka',
-  'Varan (Plain Dal)',
-  'Moong Dal',
-  'Masoor Dal',
-  'Kadhi Pakoda',
-  'Dal Makhani',
-]
-
-function getDefaultDishesForDate(dateStr, slot) {
+function getDefaultDishesForDate(dateStr, slot, menuSource = []) {
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   const d = new Date(`${dateStr}T12:00:00`)
   const dayName = days[d.getDay()] || 'Monday'
-  const entry = WEEKLY_MENU.find((m) => m.day === dayName)
+  const list = Array.isArray(menuSource) ? menuSource : []
+  const entry = list.find((m) => m.day === dayName)
   const mainText = entry?.[slot]?.main || ''
+  const parts = mainText.split(',').map((s) => s.trim()).filter(Boolean)
 
-  const matchedSabji =
-    SABJI_OPTIONS.find((item) => mainText.toLowerCase().includes(item.toLowerCase())) || 'Aloo Gobi Bhaji'
-  const matchedDal =
-    DAL_OPTIONS.find((item) => mainText.toLowerCase().includes(item.toLowerCase())) ||
-    (mainText.toLowerCase().includes('kadhi') ? 'Kadhi Pakoda' : 'Varhadi Dal Fry')
-
-  return { sabji: matchedSabji, dal: matchedDal }
+  return {
+    sabji: parts[parts.length - 1] || 'Seasonal Sabzi',
+    dal: parts[0] || 'Homestyle Dal',
+  }
 }
 
 export default function AdminMeals() {
   const {
     requests,
+    weeklyMenu,
+    saveMenuDay,
     settings,
     today,
     getDailyMealSheet,
@@ -78,10 +53,22 @@ export default function AdminMeals() {
   const [selectedDate, setSelectedDate] = useState(today)
   const [forecastSlot, setForecastSlot] = useState('lunch')
   const [bufferPct, setBufferPct] = useState(5)
-  const [selectedSabji, setSelectedSabji] = useState(() => getDefaultDishesForDate(today, 'lunch').sabji)
-  const [customSabji, setCustomSabji] = useState('')
-  const [selectedDal, setSelectedDal] = useState(() => getDefaultDishesForDate(today, 'lunch').dal)
-  const [customDal, setCustomDal] = useState('')
+  const [dishOverrides, setDishOverrides] = useState({})
+  const slotKey = `${selectedDate}-${forecastSlot}`
+  const defaultDishes = getDefaultDishesForDate(selectedDate, forecastSlot, weeklyMenu)
+  const currentDishOverride = dishOverrides[slotKey] || {}
+  const selectedSabji = currentDishOverride.sabji ?? defaultDishes.sabji
+  const customSabji = currentDishOverride.customSabji ?? ''
+  const selectedDal = currentDishOverride.dal ?? defaultDishes.dal
+  const customDal = currentDishOverride.customDal ?? ''
+  const setSelectedSabji = (val) =>
+    setDishOverrides((prev) => ({ ...prev, [slotKey]: { ...prev[slotKey], sabji: val } }))
+  const setCustomSabji = (val) =>
+    setDishOverrides((prev) => ({ ...prev, [slotKey]: { ...prev[slotKey], customSabji: val } }))
+  const setSelectedDal = (val) =>
+    setDishOverrides((prev) => ({ ...prev, [slotKey]: { ...prev[slotKey], dal: val } }))
+  const setCustomDal = (val) =>
+    setDishOverrides((prev) => ({ ...prev, [slotKey]: { ...prev[slotKey], customDal: val } }))
   const [aiPanelOpen, setAiPanelOpen] = useState(false)
   const [remoteForecast, setRemoteForecast] = useState(null)
   const [aiStatus, setAiStatus] = useState({
@@ -94,11 +81,35 @@ export default function AdminMeals() {
   const [sendingNudges, setSendingNudges] = useState(false)
   const [loggingSurplus, setLoggingSurplus] = useState(false)
   const [surplusForm, setSurplusForm] = useState({
-    cookedTiffins: '',
-    consumedTiffins: '',
+    cookedTiffins: null,
+    consumedTiffins: null,
     notes: '',
   })
   const [notes, setNotes] = useState({})
+  const [menuDay, setMenuDay] = useState('Monday')
+  const [menuDraftsByDay, setMenuDraftsByDay] = useState({})
+  const foundMenuDay = (weeklyMenu || []).find((m) => m.day === menuDay)
+  const menuDraft = menuDraftsByDay[menuDay] || {
+    lunchMain: foundMenuDay?.lunch?.main || '',
+    lunchSides: foundMenuDay?.lunch?.sides || '',
+    dinnerMain: foundMenuDay?.dinner?.main || '',
+    dinnerSides: foundMenuDay?.dinner?.sides || '',
+  }
+  const setMenuDraft = (updater) => {
+    setMenuDraftsByDay((prev) => {
+      const current = prev[menuDay] || {
+        lunchMain: foundMenuDay?.lunch?.main || '',
+        lunchSides: foundMenuDay?.lunch?.sides || '',
+        dinnerMain: foundMenuDay?.dinner?.main || '',
+        dinnerSides: foundMenuDay?.dinner?.sides || '',
+      }
+      return {
+        ...prev,
+        [menuDay]: typeof updater === 'function' ? updater(current) : updater,
+      }
+    })
+  }
+  const [savingMenu, setSavingMenu] = useState(false)
 
   const sheet = useMemo(() => getDailyMealSheet(selectedDate), [getDailyMealSheet, selectedDate])
   const localForecast = useMemo(
@@ -130,7 +141,7 @@ export default function AdminMeals() {
           }
         }
       }
-    } catch (err) {
+    } catch {
       setAiStatus((prev) => ({
         ...prev,
         state: 'error',
@@ -144,23 +155,32 @@ export default function AdminMeals() {
     }
   }
 
+  const sabjiOptions = useMemo(() => {
+    const set = new Set()
+    ;(weeklyMenu || []).forEach((m) => {
+      ;[m.lunch?.main, m.dinner?.main].forEach((txt) => {
+        const parts = String(txt || '').split(',').map((s) => s.trim()).filter(Boolean)
+        if (parts.length > 0) set.add(parts[parts.length - 1])
+      })
+    })
+    if (selectedSabji && selectedSabji !== '__custom__') set.add(selectedSabji)
+    return Array.from(set)
+  }, [weeklyMenu, selectedSabji])
+
+  const dalOptions = useMemo(() => {
+    const set = new Set()
+    ;(weeklyMenu || []).forEach((m) => {
+      ;[m.lunch?.main, m.dinner?.main].forEach((txt) => {
+        const parts = String(txt || '').split(',').map((s) => s.trim()).filter(Boolean)
+        if (parts.length > 0) set.add(parts[0])
+      })
+    })
+    if (selectedDal && selectedDal !== '__custom__') set.add(selectedDal)
+    return Array.from(set)
+  }, [weeklyMenu, selectedDal])
+
   const activeSabji = selectedSabji === '__custom__' ? (customSabji.trim() || 'Custom Sabji') : selectedSabji
   const activeDal = selectedDal === '__custom__' ? (customDal.trim() || 'Custom Dal') : selectedDal
-
-  useEffect(() => {
-    const defaults = getDefaultDishesForDate(selectedDate, forecastSlot)
-    setSelectedSabji(defaults.sabji)
-    setCustomSabji('')
-    setSelectedDal(defaults.dal)
-    setCustomDal('')
-  }, [selectedDate, forecastSlot])
-
-  useEffect(() => {
-    if (!aiPanelOpen) return
-    if (aiStatus.state === 'idle') {
-      checkAiConnection(true)
-    }
-  }, [aiPanelOpen])
 
   useEffect(() => {
     if (!aiPanelOpen) return
@@ -190,13 +210,10 @@ export default function AdminMeals() {
 
   const forecast = remoteForecast || localForecast
 
-  useEffect(() => {
-    setSurplusForm((prev) => ({
-      ...prev,
-      cookedTiffins: String(forecast.counts.recommendedPrepTiffins || ''),
-      consumedTiffins: String(forecast.counts.expectedAttendanceTiffins || ''),
-    }))
-  }, [forecast.counts.recommendedPrepTiffins, forecast.counts.expectedAttendanceTiffins])
+  const cookedTiffinsValue =
+    surplusForm.cookedTiffins ?? String(forecast.counts.recommendedPrepTiffins || '')
+  const consumedTiffinsValue =
+    surplusForm.consumedTiffins ?? String(forecast.counts.expectedAttendanceTiffins || '')
 
   const handleSendNudges = async () => {
     setSendingNudges(true)
@@ -213,7 +230,7 @@ export default function AdminMeals() {
 
   const handleLogSurplus = async (e) => {
     e.preventDefault()
-    if (surplusForm.cookedTiffins === '' || surplusForm.consumedTiffins === '') return
+    if (cookedTiffinsValue === '' || consumedTiffinsValue === '') return
     setLoggingSurplus(true)
     try {
       const menuTag = `Menu: ${activeSabji} + ${activeDal} + Daily Rice`
@@ -224,8 +241,8 @@ export default function AdminMeals() {
         dateStr: selectedDate,
         slot: forecastSlot,
         predictedTiffins: forecast.counts.recommendedPrepTiffins,
-        cookedTiffins: Number(surplusForm.cookedTiffins),
-        consumedTiffins: Number(surplusForm.consumedTiffins),
+        cookedTiffins: Number(cookedTiffinsValue),
+        consumedTiffins: Number(consumedTiffinsValue),
         notes: combinedNotes,
       })
       success('Shift cooked vs. consumed logged! Weekly prediction weights calibrated.')
@@ -306,7 +323,13 @@ export default function AdminMeals() {
       <div className="overflow-hidden rounded-2xl border border-brand-200 bg-gradient-to-br from-white via-[#faf8f4] to-brand-50/40 shadow-xs">
         <button
           type="button"
-          onClick={() => setAiPanelOpen((prev) => !prev)}
+          onClick={() => {
+            const next = !aiPanelOpen
+            setAiPanelOpen(next)
+            if (next && aiStatus.state === 'idle') {
+              checkAiConnection(true)
+            }
+          }}
           aria-expanded={aiPanelOpen}
           className="flex w-full flex-col justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-brand-50/40 sm:flex-row sm:items-center"
         >
@@ -515,7 +538,7 @@ export default function AdminMeals() {
                 onChange={(e) => setSelectedSabji(e.target.value)}
                 className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-900 focus:border-brand-500 focus:outline-none"
               >
-                {SABJI_OPTIONS.map((item) => (
+                {sabjiOptions.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>
@@ -543,7 +566,7 @@ export default function AdminMeals() {
                 onChange={(e) => setSelectedDal(e.target.value)}
                 className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-900 focus:border-brand-500 focus:outline-none"
               >
-                {DAL_OPTIONS.map((item) => (
+                {dalOptions.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>
@@ -751,7 +774,7 @@ export default function AdminMeals() {
                 label="Cooked Tiffins"
                 type="number"
                 min={0}
-                value={surplusForm.cookedTiffins}
+                value={cookedTiffinsValue}
                 onChange={(e) => setSurplusForm({ ...surplusForm, cookedTiffins: e.target.value })}
                 required
               />
@@ -759,7 +782,7 @@ export default function AdminMeals() {
                 label="Consumed / Delivered"
                 type="number"
                 min={0}
-                value={surplusForm.consumedTiffins}
+                value={consumedTiffinsValue}
                 onChange={(e) =>
                   setSurplusForm({ ...surplusForm, consumedTiffins: e.target.value })
                 }
@@ -893,6 +916,86 @@ export default function AdminMeals() {
           ))}
         </div>
         )}
+      </div>
+
+      {/* Weekly Pure-Veg Menu Editor */}
+      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-stone-900">Weekly Pure-Veg Menu Editor</h2>
+            <p className="text-xs text-stone-500">
+              Update Lunch &amp; Dinner items for any day of the week in MongoDB.
+            </p>
+          </div>
+          <select
+            value={menuDay}
+            onChange={(e) => setMenuDay(e.target.value)}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800"
+          >
+            {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setSavingMenu(true)
+            try {
+              await saveMenuDay(menuDay, {
+                lunch: { main: menuDraft.lunchMain, sides: menuDraft.lunchSides },
+                dinner: { main: menuDraft.dinnerMain, sides: menuDraft.dinnerSides },
+              })
+              success(`Saved ${menuDay} menu!`)
+            } catch (err) {
+              error(err?.userMessage || err?.message || 'Could not save menu day.')
+            } finally {
+              setSavingMenu(false)
+            }
+          }}
+          className="grid gap-4 sm:grid-cols-2"
+        >
+          <div className="space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
+            <span className="text-xs font-bold uppercase tracking-wide text-brand-700">Lunch</span>
+            <Input
+              label="Main Items"
+              value={menuDraft.lunchMain}
+              onChange={(e) => setMenuDraft({ ...menuDraft, lunchMain: e.target.value })}
+              placeholder="e.g. Varhadi Dal Fry, Jeera Rice, 4 Phulkas, Aloo Gobi"
+              required
+            />
+            <Input
+              label="Sides"
+              value={menuDraft.lunchSides}
+              onChange={(e) => setMenuDraft({ ...menuDraft, lunchSides: e.target.value })}
+              placeholder="e.g. Koshimbir, Pickle, Papad"
+            />
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
+            <span className="text-xs font-bold uppercase tracking-wide text-spice-700">Dinner</span>
+            <Input
+              label="Main Items"
+              value={menuDraft.dinnerMain}
+              onChange={(e) => setMenuDraft({ ...menuDraft, dinnerMain: e.target.value })}
+              placeholder="e.g. Moong Dal Khichdi, Kadhi, 3 Phulkas, Baingan Bharta"
+              required
+            />
+            <Input
+              label="Sides"
+              value={menuDraft.dinnerSides}
+              onChange={(e) => setMenuDraft({ ...menuDraft, dinnerSides: e.target.value })}
+              placeholder="e.g. Roasted Papad, Masala Taak"
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex justify-end">
+            <Button type="submit" size="sm" loading={savingMenu}>
+              Save {menuDay} Menu
+            </Button>
+          </div>
+        </form>
       </div>
     </div>
   )

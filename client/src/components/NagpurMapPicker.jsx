@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, LocateFixed, MapPin, Search } from 'lucide-react'
 import {
-  NAGPUR_ZONES,
+  NAGPUR_CENTER,
   findNearestNagpurZone,
   getOsmEmbedUrl,
   getOsmPlaceUrl,
@@ -22,8 +22,16 @@ export default function NagpurMapPicker({
   compact = false,
 }) {
   const { activeDeliveryZones } = useErp()
-  const zonesList = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
-  const activeZone = zonesList.find((z) => z.name === area) || zonesList[0]
+  const zonesList = activeDeliveryZones || []
+  const activeZone = zonesList.find((z) => z.name === area) || zonesList[0] || {
+    name: area || 'Nagpur',
+    hub: 'Nagpur',
+    pincode: '440010',
+    lat: NAGPUR_CENTER.lat,
+    lng: NAGPUR_CENTER.lng,
+    etaLunch: '12:45 PM',
+    etaDinner: '8:15 PM',
+  }
   const currentLat = lat ?? activeZone.lat
   const currentLng = lng ?? activeZone.lng
 

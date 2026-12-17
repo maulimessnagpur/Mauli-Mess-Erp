@@ -3,28 +3,41 @@ import { CheckCircle2, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
-import { NAGPUR_ZONES } from '../../data/nagpurZones'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 
 export default function Contact() {
-  const { settings, activeDeliveryZones } = useErp()
-  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const { settings, activeDeliveryZones, submitInquiry } = useErp()
+  const zoneOptions = activeDeliveryZones || []
   const kitchenShort = (settings.kitchenHubLabel || 'Dharampeth, Nagpur').split(',')[0].trim() || 'Dharampeth'
   const { success, error } = useToast()
   const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [form, setForm] = useState({ name: '', mobile: '', area: 'Dharampeth', message: '' })
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const cleanMobile = String(form.mobile || '').replace(/\D/g, '')
     if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
       error('Please enter a valid 10-digit mobile number.')
       return
     }
-    setForm((prev) => ({ ...prev, mobile: cleanMobile }))
-    setSubmitted(true)
-    success('Inquiry received! Our Nagpur desk will call you shortly.')
+    setSubmitting(true)
+    try {
+      await submitInquiry({
+        name: form.name,
+        mobile: cleanMobile,
+        area: form.area,
+        message: form.message,
+      })
+      setForm((prev) => ({ ...prev, mobile: cleanMobile }))
+      setSubmitted(true)
+      success('Inquiry saved! Our Nagpur desk will call you shortly.')
+    } catch (err) {
+      error(err?.userMessage || err?.message || 'Could not send inquiry right now.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -105,7 +118,7 @@ export default function Contact() {
                   className="block w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </div>
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" loading={submitting}>
                 Submit Inquiry
               </Button>
             </form>
@@ -155,7 +168,7 @@ export default function Contact() {
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div className="text-sm">
                 <div className="font-semibold text-stone-900">Email</div>
-                <p className="text-stone-700">desk@maulimess.in</p>
+                <p className="text-stone-700">{settings.supportEmail || '—'}</p>
               </div>
             </div>
 

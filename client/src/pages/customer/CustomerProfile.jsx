@@ -5,7 +5,7 @@ import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import NagpurMapPicker from '../../components/NagpurMapPicker'
-import { NAGPUR_ZONES, reverseGeocodeNagpur } from '../../data/nagpurZones'
+import { reverseGeocodeNagpur } from '../../data/nagpurZones'
 import { syncOnboarding } from '../../api/auth.api'
 import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
@@ -23,7 +23,7 @@ const PORTAL_SHORTCUTS = [
   {
     role: 'delivery',
     label: 'Delivery Console',
-    subtitle: 'Lunch & Dinner rider route',
+    subtitle: 'Lunch & Dinner delivery route',
     to: '/delivery',
     icon: Truck,
     badgeClass: 'border-emerald-200 bg-emerald-50/60 text-emerald-900 hover:bg-emerald-100/70',
@@ -50,7 +50,7 @@ export default function CustomerProfile() {
   const navigate = useNavigate()
   const { user, refreshDbUser, switchRole, allowedRoles = ['customer'] } = useAuth()
   const { deliveryZones, activeDeliveryZones, getCustomerForUser, updateCustomer } = useErp()
-  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const zoneOptions = activeDeliveryZones || []
   const { success, error } = useToast()
   const [fetchingLocation, setFetchingLocation] = useState(false)
 

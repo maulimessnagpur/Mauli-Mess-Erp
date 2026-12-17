@@ -8,11 +8,11 @@ import Select from '../../components/ui/Select'
 import Table from '../../components/ui/Table'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
-import { NAGPUR_ZONES } from '../../data/nagpurZones'
+import { NAGPUR_CENTER } from '../../data/nagpurZones'
 
 export default function AdminCustomers() {
   const { customers, plans, payments, deliveries, requests, activeDeliveryZones, addCustomer, updateCustomer } = useErp()
-  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const zoneOptions = activeDeliveryZones || []
   const { success, error } = useToast()
 
   const [search, setSearch] = useState('')
@@ -53,12 +53,12 @@ export default function AdminCustomers() {
       error('Please enter a valid 10-digit Indian mobile number.')
       return
     }
-    const zone = NAGPUR_ZONES.find((z) => z.name === newForm.area) || NAGPUR_ZONES[0]
+    const zone = zoneOptions.find((z) => z.name === newForm.area) || zoneOptions[0]
     addCustomer({
       ...newForm,
       mobile: cleanMobile,
-      lat: zone.lat,
-      lng: zone.lng,
+      lat: zone?.lat ?? NAGPUR_CENTER.lat,
+      lng: zone?.lng ?? NAGPUR_CENTER.lng,
     })
     success(`Added ${newForm.name} (${newForm.area}, Nagpur)`)
     setAddOpen(false)
@@ -319,7 +319,7 @@ export default function AdminCustomers() {
                   .filter((d) => d.customerId === selectedCustomer.id)
                   .map((d) => (
                     <div key={d.id} className="flex justify-between rounded-lg border border-stone-200 p-3">
-                      <span className="capitalize">{d.date} · {d.slot} ({d.rider})</span>
+                      <span className="capitalize">{d.date} · {d.slot} ({d.area})</span>
                       <Badge status={d.status} />
                     </div>
                   ))}

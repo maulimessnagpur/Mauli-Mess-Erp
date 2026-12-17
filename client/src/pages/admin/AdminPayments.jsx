@@ -192,7 +192,7 @@ export default function AdminPayments() {
             label="Receipt Note"
             value={offlineForm.note}
             onChange={(e) => setOfflineForm({ ...offlineForm, note: e.target.value })}
-            placeholder="e.g. Collected by rider in Dharampeth"
+            placeholder="e.g. Cash collected in Dharampeth"
           />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOfflineOpen(false)}>

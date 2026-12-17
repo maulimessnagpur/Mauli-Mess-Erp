@@ -17,7 +17,7 @@ export default function DeliveryLayout() {
             <div>
               <span className="block text-sm font-semibold">Nagpur Delivery Console</span>
               <span className="block text-[11px] text-brand-100">
-                {user?.name || 'Delivery Rider'} · Lunch &amp; Dinner
+                {user?.name || 'Delivery Staff'} · Lunch &amp; Dinner
               </span>
             </div>
           </div>

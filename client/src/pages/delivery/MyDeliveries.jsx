@@ -4,31 +4,32 @@ import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Modal from '../../components/ui/Modal'
-import useAuth from '../../hooks/useAuth'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 import { getOsmPlaceUrl } from '../../data/nagpurZones'
 
 export default function MyDeliveries() {
-  const { user } = useAuth()
   const { deliveries, today, updateDeliveryStatus } = useErp()
   const { success } = useToast()
 
   const [slotFilter, setSlotFilter] = useState('all') // all | lunch | dinner
-  const [onlyMine, setOnlyMine] = useState(false)
+  const [areaFilter, setAreaFilter] = useState('all')
   const [failModal, setFailModal] = useState(null)
   const [failReason, setFailReason] = useState('')
 
-  const riderName = user?.name?.split(' (')[0] || ''
+  const areas = useMemo(
+    () => Array.from(new Set(deliveries.filter((d) => d.date === today).map((d) => d.area))).sort(),
+    [deliveries, today]
+  )
 
   const filtered = useMemo(() => {
     return deliveries.filter((d) => {
       if (d.date !== today) return false
       if (slotFilter !== 'all' && d.slot !== slotFilter) return false
-      if (onlyMine && !d.rider.toLowerCase().includes(riderName.toLowerCase())) return false
+      if (areaFilter !== 'all' && d.area !== areaFilter) return false
       return true
     })
-  }, [deliveries, today, slotFilter, onlyMine, riderName])
+  }, [deliveries, today, slotFilter, areaFilter])
 
   const deliveredCount = filtered.filter((d) => d.status === 'delivered').length
 
@@ -40,22 +41,27 @@ export default function MyDeliveries() {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-stone-200 bg-white p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-bold text-stone-900">Today’s Route ({today})</h1>
+            <h1 className="text-lg font-bold text-stone-900">Today’s Deliveries ({today})</h1>
             <p className="text-xs text-stone-500">
               Completed {deliveredCount} of {filtered.length} drops
             </p>
           </div>
-          <label className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
-            <input
-              type="checkbox"
-              checked={onlyMine}
-              onChange={(e) => setOnlyMine(e.target.checked)}
-              className="rounded border-stone-300 text-brand-600"
-            />
-            My drops only
-          </label>
+          {areas.length > 0 && (
+            <select
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-700"
+            >
+              <option value="all">All Nagpur Zones</option>
+              {areas.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="mt-3 flex gap-1.5">
@@ -83,80 +89,80 @@ export default function MyDeliveries() {
       {filtered.length === 0 ? (
         <EmptyState
           title="No deliveries scheduled for this view"
-          description="Assigned Lunch and Dinner drops for today will appear here once dispatched."
+          description="Lunch and Dinner drops for today will appear here once dispatched."
         />
       ) : (
-      filtered.map((item) => (
-        <div key={item.id} className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-bold text-stone-900">{item.customerName}</span>
-                <Badge status={item.status} />
+        filtered.map((item) => (
+          <div key={item.id} className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-base font-bold text-stone-900">{item.customerName}</span>
+                  <Badge status={item.status} />
+                </div>
+                <p className="mt-0.5 text-xs font-medium text-brand-700">
+                  {item.area} · <span className="capitalize">{item.slot}</span> · {item.quantity} tiffin
+                </p>
               </div>
-              <p className="mt-0.5 text-xs font-medium text-brand-700">
-                {item.area} · <span className="capitalize">{item.slot}</span> · {item.quantity} tiffin
-              </p>
+              <span className="text-xs text-stone-400">{item.updatedAt}</span>
             </div>
-            <span className="text-xs text-stone-400">{item.rider}</span>
-          </div>
 
-          <p className="text-xs text-stone-700">{item.address}</p>
-          {item.instructions && (
-            <p className="rounded-md bg-stone-50 px-2.5 py-1.5 text-xs text-stone-600">
-              Note: {item.instructions}
-            </p>
-          )}
+            <p className="text-xs text-stone-700">{item.address}</p>
+            {item.instructions && (
+              <p className="rounded-md bg-stone-50 px-2.5 py-1.5 text-xs text-stone-600">
+                Note: {item.instructions}
+              </p>
+            )}
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a
-              href={`tel:+91${item.mobile}`}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-            >
-              <Phone className="h-3.5 w-3.5" />
-              Call {item.mobile}
-            </a>
-            <a
-              href={getOsmPlaceUrl(item.lat, item.lng)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              Map
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <a
+                href={`tel:+91${item.mobile}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                Call {item.mobile}
+              </a>
+              <a
+                href={getOsmPlaceUrl(item.lat, item.lng)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Map
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
 
-          <div className="grid grid-cols-3 gap-2 border-t border-stone-100 pt-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={item.status === 'out_for_delivery'}
-              onClick={() => markStatus(item.id, 'out_for_delivery')}
-            >
-              Out
-            </Button>
-            <Button
-              size="sm"
-              disabled={item.status === 'delivered'}
-              onClick={() => markStatus(item.id, 'delivered', 'Delivered at gate')}
-            >
-              Delivered
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                setFailModal(item)
-                setFailReason('')
-              }}
-            >
-              Missed
-            </Button>
+            <div className="grid grid-cols-3 gap-2 border-t border-stone-100 pt-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={item.status === 'out_for_delivery'}
+                onClick={() => markStatus(item.id, 'out_for_delivery')}
+              >
+                Out
+              </Button>
+              <Button
+                size="sm"
+                disabled={item.status === 'delivered'}
+                onClick={() => markStatus(item.id, 'delivered', 'Delivered at gate')}
+              >
+                Delivered
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  setFailModal(item)
+                  setFailReason('')
+                }}
+              >
+                Missed
+              </Button>
+            </div>
           </div>
-        </div>
-      ))
+        ))
       )}
 
       <Modal

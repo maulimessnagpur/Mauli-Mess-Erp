@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CheckCircle2, ExternalLink, LocateFixed, Map, MapPin, Plus, Search, Trash2 } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
@@ -12,7 +12,6 @@ import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
 import {
   NAGPUR_CENTER,
-  NAGPUR_ZONES,
   getOsmEmbedUrl,
   getOsmPlaceUrl,
   reverseGeocodeNagpur,
@@ -26,13 +25,19 @@ export default function AdminSettings() {
 
   const isOwner = user?.role === 'super_admin'
 
-  const [form, setForm] = useState(settings)
+  const [formDraft, setFormDraft] = useState({})
+  const form = { ...settings, ...formDraft }
+  const setForm = (updater) => {
+    setFormDraft((prev) => {
+      const current = { ...settings, ...prev }
+      return typeof updater === 'function' ? updater(current) : updater
+    })
+  }
   const [zoneForm, setZoneForm] = useState({
     name: '',
     pincode: '440010',
     etaLunch: '12:45 PM',
     etaDinner: '8:15 PM',
-    rider: 'Ramesh Kawale',
     lat: NAGPUR_CENTER.lat,
     lng: NAGPUR_CENTER.lng,
     mapPinned: false,
@@ -61,10 +66,6 @@ export default function AdminSettings() {
     role: 'delivery',
     area: deliveryZones[0]?.name || 'Dharampeth',
   })
-
-  useEffect(() => {
-    setForm(settings)
-  }, [settings])
 
   const openMapPicker = (target = 'zone') => {
     setMapPickerTarget(target)
@@ -254,7 +255,6 @@ export default function AdminSettings() {
       pincode: (zoneForm.pincode || '440010').trim(),
       etaLunch: (zoneForm.etaLunch || '12:45 PM').trim(),
       etaDinner: (zoneForm.etaDinner || '8:15 PM').trim(),
-      rider: (zoneForm.rider || 'Assigned Rider').trim(),
       lat: resolvedLat,
       lng: resolvedLng,
       available: true,
@@ -274,7 +274,6 @@ export default function AdminSettings() {
         pincode: '440010',
         etaLunch: '12:45 PM',
         etaDinner: '8:15 PM',
-        rider: 'Ramesh Kawale',
         lat: NAGPUR_CENTER.lat,
         lng: NAGPUR_CENTER.lng,
         mapPinned: false,
@@ -504,44 +503,8 @@ export default function AdminSettings() {
             <h2 className="text-base font-bold text-stone-900">Add Availability Area</h2>
           </div>
           <p className="text-xs text-stone-500">
-            Add a new Nagpur locality or pin the exact location on OpenStreetMap.
+            Add a new locality or pin the exact location on OpenStreetMap.
           </p>
-
-          {(() => {
-            const unaddedPresets = NAGPUR_ZONES.filter(
-              (pz) => !deliveryZones.some((dz) => dz.name.toLowerCase() === pz.name.toLowerCase())
-            )
-            if (!unaddedPresets.length) return null
-            return (
-              <Select
-                label="Quick-Pick Nagpur Locality"
-                value={unaddedPresets.some((p) => p.name === zoneForm.name) ? zoneForm.name : ''}
-                onChange={(e) => {
-                  const preset = unaddedPresets.find((p) => p.name === e.target.value)
-                  if (!preset) return
-                  setZoneForm((prev) => ({
-                    ...prev,
-                    name: preset.name,
-                    pincode: preset.pincode,
-                    etaLunch: preset.etaLunch,
-                    etaDinner: preset.etaDinner,
-                    rider: preset.rider,
-                    lat: preset.lat,
-                    lng: preset.lng,
-                    mapPinned: true,
-                    pinnedLabel: `${preset.name}, ${preset.hub}, Nagpur ${preset.pincode}`,
-                  }))
-                }}
-                options={[
-                  { value: '', label: '-- Select standard Nagpur zone (or type custom below) --' },
-                  ...unaddedPresets.map((p) => ({
-                    value: p.name,
-                    label: `${p.name} (${p.hub} · ${p.pincode})`,
-                  })),
-                ]}
-              />
-            )
-          })()}
 
           <Input
             label="Area / Locality Name"
@@ -551,21 +514,13 @@ export default function AdminSettings() {
             required
           />
 
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Pincode"
-              placeholder="440010"
-              value={zoneForm.pincode}
-              onChange={(e) => setZoneForm({ ...zoneForm, pincode: e.target.value })}
-              required
-            />
-            <Input
-              label="Assigned Rider"
-              placeholder="e.g. Ramesh Kawale"
-              value={zoneForm.rider}
-              onChange={(e) => setZoneForm({ ...zoneForm, rider: e.target.value })}
-            />
-          </div>
+          <Input
+            label="Pincode"
+            placeholder="440010"
+            value={zoneForm.pincode}
+            onChange={(e) => setZoneForm({ ...zoneForm, pincode: e.target.value })}
+            required
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <ClockTimePicker
@@ -647,7 +602,7 @@ export default function AdminSettings() {
                       </Badge>
                     </div>
                     <p className="text-xs text-stone-500">
-                      Lunch {zone.etaLunch} · Dinner {zone.etaDinner} · Rider: {zone.rider} ·{' '}
+                      Lunch {zone.etaLunch} · Dinner {zone.etaDinner} ·{' '}
                       <span className="font-mono">
                         {Number(zone.lat).toFixed(4)}, {Number(zone.lng).toFixed(4)}
                       </span>
@@ -817,7 +772,7 @@ export default function AdminSettings() {
       {/* Staff Management */}
       <div className="grid gap-6 lg:grid-cols-12">
         <form onSubmit={handleAddStaff} className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4">
-          <h2 className="text-base font-bold text-stone-900">Add Staff / Rider</h2>
+          <h2 className="text-base font-bold text-stone-900">Add Staff</h2>
           <Input
             label="Staff Name"
             value={staffForm.name}
@@ -840,7 +795,7 @@ export default function AdminSettings() {
             value={staffForm.role}
             onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}
             options={[
-              { value: 'delivery', label: 'Delivery Rider' },
+              { value: 'delivery', label: 'Delivery Staff' },
               { value: 'manager', label: 'Manager' },
               ...(isOwner ? [{ value: 'admin', label: 'Admin' }] : []),
             ]}
@@ -864,8 +819,8 @@ export default function AdminSettings() {
           <h2 className="mb-3 text-base font-bold text-stone-900">Mauli Mess Staff Directory</h2>
           {staff.length === 0 ? (
             <EmptyState
-              title="No staff or delivery riders added yet"
-              description="Use the form on the left to add delivery riders, managers, or admin staff."
+              title="No staff members added yet"
+              description="Use the form on the left to add delivery staff, managers, or admin staff."
             />
           ) : (
           <div className="divide-y divide-stone-100">

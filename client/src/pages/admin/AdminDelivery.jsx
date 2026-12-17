@@ -1,29 +1,25 @@
 import { useMemo, useState } from 'react'
 import Badge from '../../components/ui/Badge'
-import Button from '../../components/ui/Button'
-import Select from '../../components/ui/Select'
 import Table from '../../components/ui/Table'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
-import { NAGPUR_ZONES } from '../../data/nagpurZones'
 
 export default function AdminDelivery() {
-  const { deliveries, staff, activeDeliveryZones, today, assignRiderToDelivery, bulkAssignRiderByArea } = useErp()
-  const zoneOptions = activeDeliveryZones?.length ? activeDeliveryZones : NAGPUR_ZONES
+  const { deliveries, activeDeliveryZones, today, updateDeliveryStatus } = useErp()
+  const zoneOptions = activeDeliveryZones || []
   const { success } = useToast()
 
-  const riders = useMemo(() => staff.filter((s) => s.role === 'delivery' && s.status === 'active'), [staff])
   const [slotFilter, setSlotFilter] = useState('all')
-  const [bulkArea, setBulkArea] = useState(() => zoneOptions[0]?.name || 'Dharampeth')
-  const [bulkRider, setBulkRider] = useState(riders[0]?.name || '')
+  const [areaFilter, setAreaFilter] = useState('all')
 
   const todayList = useMemo(() => {
     return deliveries.filter((d) => {
       if (d.date !== today) return false
       if (slotFilter !== 'all' && d.slot !== slotFilter) return false
+      if (areaFilter !== 'all' && d.area !== areaFilter) return false
       return true
     })
-  }, [deliveries, today, slotFilter])
+  }, [deliveries, today, slotFilter, areaFilter])
 
   const counts = useMemo(() => {
     return todayList.reduce(
@@ -43,27 +39,42 @@ export default function AdminDelivery() {
             Nagpur Delivery Dispatch
           </h1>
           <p className="text-sm text-stone-500">
-            Assign delivery riders by Nagpur zone and monitor Lunch &amp; Dinner completion ({today}).
+            Monitor Lunch &amp; Dinner delivery status across Nagpur zones ({today}).
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-stone-200 bg-white p-1">
-          {[
-            { id: 'all', label: 'All Slots' },
-            { id: 'lunch', label: 'Lunch' },
-            { id: 'dinner', label: 'Dinner' },
-          ].map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSlotFilter(s.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                slotFilter === s.id ? 'bg-brand-600 text-white' : 'text-stone-600'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={areaFilter}
+            onChange={(e) => setAreaFilter(e.target.value)}
+            className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 focus:border-brand-500 focus:outline-none"
+          >
+            <option value="all">All Nagpur Zones</option>
+            {zoneOptions.map((z) => (
+              <option key={z.id || z.name} value={z.name}>
+                {z.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex rounded-lg border border-stone-200 bg-white p-1">
+            {[
+              { id: 'all', label: 'All Slots' },
+              { id: 'lunch', label: 'Lunch' },
+              { id: 'dinner', label: 'Dinner' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSlotFilter(s.id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  slotFilter === s.id ? 'bg-brand-600 text-white' : 'text-stone-600'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -85,32 +96,6 @@ export default function AdminDelivery() {
           <span className="text-xs text-stone-500">Not Delivered</span>
           <p className="mt-1 text-2xl font-bold tabular-nums text-red-700">{counts.not_delivered}</p>
         </div>
-      </div>
-
-      {/* Bulk Assign by Nagpur Area */}
-      <div className="flex flex-col items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 sm:flex-row">
-        <Select
-          label="Bulk Assign Nagpur Zone"
-          value={bulkArea}
-          onChange={(e) => setBulkArea(e.target.value)}
-          options={zoneOptions.map((z) => ({ value: z.name, label: z.name }))}
-          className="flex-1"
-        />
-        <Select
-          label="Assign Rider"
-          value={bulkRider}
-          onChange={(e) => setBulkRider(e.target.value)}
-          options={riders.map((r) => ({ value: r.name, label: r.name }))}
-          className="flex-1"
-        />
-        <Button
-          onClick={() => {
-            bulkAssignRiderByArea(bulkArea, bulkRider)
-            success(`Assigned ${bulkRider} to ${bulkArea} drops`)
-          }}
-        >
-          Bulk Assign Zone
-        </Button>
       </div>
 
       <Table
@@ -137,29 +122,28 @@ export default function AdminDelivery() {
             ),
           },
           {
-            key: 'rider',
-            header: 'Assigned Rider',
-            render: (row) => (
-              <select
-                value={row.rider}
-                onChange={(e) => {
-                  assignRiderToDelivery(row.id, e.target.value)
-                  success(`Updated rider for ${row.customerName}`)
-                }}
-                className="rounded border border-stone-300 bg-white px-2 py-1 text-xs"
-              >
-                {riders.map((r) => (
-                  <option key={r.id} value={r.name}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            ),
-          },
-          {
             key: 'status',
             header: 'Status',
             render: (row) => <Badge status={row.status} />,
+          },
+          {
+            key: 'updateStatus',
+            header: 'Update Status',
+            render: (row) => (
+              <select
+                value={row.status}
+                onChange={(e) => {
+                  updateDeliveryStatus(row.id, e.target.value)
+                  success(`Updated ${row.customerName} to ${e.target.value.replace(/_/g, ' ')}`)
+                }}
+                className="rounded border border-stone-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="pending">Pending</option>
+                <option value="out_for_delivery">Out for Delivery</option>
+                <option value="delivered">Delivered</option>
+                <option value="not_delivered">Not Delivered</option>
+              </select>
+            ),
           },
           { key: 'updatedAt', header: 'Updated' },
         ]}

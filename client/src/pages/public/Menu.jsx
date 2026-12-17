@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, Utensils } from 'lucide-react'
-import { MONTHLY_ROTATION_NOTES, WEEKLY_MENU } from '../../data/weeklyMenu'
 import useErp from '../../hooks/useErp'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import PureVegBadge from '../../components/PureVegBadge'
 
 export default function Menu() {
-  const { settings } = useErp()
+  const { settings, weeklyMenu } = useErp()
+  const menuList = weeklyMenu || []
+  const rotationNotes = Array.isArray(settings.monthlyRotationNotes) ? settings.monthlyRotationNotes : []
   const [view, setView] = useState('weekly') // weekly | monthly
   const [slotFilter, setSlotFilter] = useState('all') // all | lunch | dinner
 
@@ -79,7 +80,7 @@ export default function Menu() {
 
       {view === 'weekly' ? (
         <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {WEEKLY_MENU.map((entry) => (
+          {menuList.map((entry) => (
             <div key={entry.day} className="rounded-xl border border-stone-200 bg-white p-5">
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                 <h2 className="text-lg font-bold text-stone-900">{entry.day}</h2>
@@ -120,7 +121,7 @@ export default function Menu() {
         </div>
       ) : (
         <div className="mt-8 space-y-4">
-          {MONTHLY_ROTATION_NOTES.map((item) => (
+          {rotationNotes.map((item) => (
             <div key={item.week} className="rounded-xl border border-stone-200 bg-white p-6">
               <div className="flex items-center gap-2 text-brand-700">
                 <Utensils className="h-4 w-4" />

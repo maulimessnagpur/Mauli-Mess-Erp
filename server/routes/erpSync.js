@@ -9,7 +9,7 @@ import Delivery from '../models/Delivery.js'
 import Feedback from '../models/Feedback.js'
 import Complaint from '../models/Complaint.js'
 import Setting, { bulkSetSettings, buildNormalizedSettingsMap } from '../models/Setting.js'
-import { logAction } from '../src/utils/logAction.js'
+import { logAction } from '../utils/logAction.js'
 import { authenticate, asyncHandler } from '../middleware/auth.js'
 
 const router = express.Router()
@@ -270,7 +270,6 @@ router.get(
             lng: d.lng,
             slot: d.slot,
             quantity: d.quantity,
-            rider: d.riderName || 'Unassigned',
             status: d.status,
             note: d.note || '',
           })),
@@ -406,7 +405,6 @@ router.get(
             lng: d.lng,
             slot: d.slot,
             quantity: d.quantity,
-            rider: d.riderName || 'Unassigned',
             status: d.status,
             note: d.note || '',
           }
@@ -723,21 +721,12 @@ router.post(
               address: payload.address || customer.address || 'Nagpur',
               instructions: payload.instructions || '',
               quantity: Number(payload.quantity || 1),
-              ...(payload.rider ? { riderName: payload.rider } : {}),
               ...(payload.status ? { status: payload.status } : {}),
               ...(payload.note !== undefined ? { note: payload.note } : {}),
               ...(payload.status === 'delivered' ? { deliveredAt: new Date() } : {}),
             },
           },
           { upsert: true, new: true }
-        )
-        return res.json({ success: true })
-      }
-
-      case 'BULK_ASSIGN_RIDER': {
-        await Delivery.updateMany(
-          { date: payload.date || new Date().toISOString().slice(0, 10), area: payload.area },
-          { $set: { riderName: payload.rider } }
         )
         return res.json({ success: true })
       }

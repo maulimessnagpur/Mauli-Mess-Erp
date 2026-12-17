@@ -207,7 +207,7 @@ export default function CustomerHome() {
                       <Badge status={del.status} />
                     </div>
                     <p className="mt-0.5 text-xs text-stone-500">
-                      Rider: {del.rider} · {del.updatedAt}
+                      {del.area} · Updated {del.updatedAt}
                     </p>
                   </div>
                 </div>

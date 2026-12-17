@@ -27,6 +27,9 @@ import complaintRoutes from './routes/complaints.js'
 import notificationRoutes from './routes/notifications.js'
 import settingRoutes from './routes/settings.js'
 import erpSyncRoutes from './routes/erpSync.js'
+import zoneRoutes from './routes/zones.js'
+import menuRoutes from './routes/menu.js'
+import inquiryRoutes from './routes/inquiries.js'
 
 import { errorMiddleware } from './middleware/error.js'
 import { startScheduledJobs } from './services/cronService.js'
@@ -70,10 +73,21 @@ app.use(helmet({
 }))
 
 // CORS configuration
+const allowedOrigins = (
+  process.env.NODE_ENV === 'production'
+    ? (process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : [])
+    : ['http://localhost:5173', 'http://localhost:5174']
+)
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean)
+
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production'
-    ? [process.env.CLIENT_URL, 'https://yourdomain.com', 'https://www.yourdomain.com'].filter(Boolean)
-    : ['http://localhost:5173', 'http://localhost:5174'],
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true)
+    const normalized = origin.replace(/\/$/, '')
+    if (allowedOrigins.includes(normalized)) return callback(null, true)
+    return callback(new Error(`CORS blocked for origin: ${origin}`))
+  },
   credentials: true
 }))
 
@@ -137,6 +151,9 @@ app.use('/api/v1/complaints', complaintRoutes)
 app.use('/api/v1/notifications', notificationRoutes)
 app.use('/api/v1/settings', settingRoutes)
 app.use('/api/v1/erp', erpSyncRoutes)
+app.use('/api/v1/zones', zoneRoutes)
+app.use('/api/v1/menu', menuRoutes)
+app.use('/api/v1/inquiries', inquiryRoutes)
 
 // Root endpoint
 app.get('/', (req, res) => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Cloud, Crown } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
@@ -13,12 +13,15 @@ export default function OwnerPaymentSettings() {
   const { settings, updateSettings } = useErp()
   const { success, error } = useToast()
 
-  const [form, setForm] = useState(settings)
+  const [formDraft, setFormDraft] = useState({})
+  const form = { ...settings, ...formDraft }
+  const setForm = (updater) => {
+    setFormDraft((prev) => {
+      const current = { ...settings, ...prev }
+      return typeof updater === 'function' ? updater(current) : updater
+    })
+  }
   const [uploadingQr, setUploadingQr] = useState(false)
-
-  useEffect(() => {
-    setForm(settings)
-  }, [settings])
 
   if (user?.role !== 'super_admin') {
     return null

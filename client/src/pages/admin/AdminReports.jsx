@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import {
   CartesianGrid,
@@ -18,16 +18,40 @@ import EmptyState from '../../components/ui/EmptyState'
 import Select from '../../components/ui/Select'
 import useErp from '../../hooks/useErp'
 import useToast from '../../hooks/useToast'
+import { erpApi } from '../../api/erp.api'
 
 const PIE_COLORS = ['#25744a', '#d97706', '#dc2626', '#64748b']
 
 export default function AdminReports() {
   const { customers, payments, complaints, feedback, today, getDailyMealSheet, updateComplaint } = useErp()
-  const { success } = useToast()
+  const { success, error } = useToast()
 
-  const [tab, setTab] = useState('analytics') // analytics | complaints
+  const [tab, setTab] = useState('analytics') // analytics | complaints | inquiries
   const [replyDrafts, setReplyDrafts] = useState({})
   const [statusDrafts, setStatusDrafts] = useState({})
+  const [inquiries, setInquiries] = useState([])
+  const [loadingInquiries, setLoadingInquiries] = useState(false)
+  const [inquiryNotes, setInquiryNotes] = useState({})
+  const [inquiryStatuses, setInquiryStatuses] = useState({})
+
+  useEffect(() => {
+    if (tab !== 'inquiries') return
+    let cancelled = false
+    erpApi
+      .getInquiries()
+      .then((list) => {
+        if (!cancelled) setInquiries(Array.isArray(list) ? list : [])
+      })
+      .catch(() => {
+        if (!cancelled) error('Could not load contact inquiries.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInquiries(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, error])
 
   const sheet = useMemo(() => getDailyMealSheet(today), [getDailyMealSheet, today])
 
@@ -101,6 +125,18 @@ export default function AdminReports() {
               }`}
             >
               Complaints &amp; Feedback ({complaints.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadingInquiries(true)
+                setTab('inquiries')
+              }}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                tab === 'inquiries' ? 'bg-brand-600 text-white' : 'text-stone-600'
+              }`}
+            >
+              Contact Inquiries
             </button>
           </div>
           <Button size="sm" variant="secondary" onClick={exportCsv}>
@@ -177,7 +213,7 @@ export default function AdminReports() {
             </div>
           </div>
         </div>
-      ) : (
+      ) : tab === 'complaints' ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5">
             <h2 className="text-base font-bold text-stone-900">Customer Complaints</h2>
@@ -254,6 +290,69 @@ export default function AdminReports() {
             ))
             )}
           </div>
+        </div>
+      ) : (
+        <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5">
+          <h2 className="text-base font-bold text-stone-900">Contact Desk Inquiries</h2>
+          {loadingInquiries ? (
+            <p className="py-6 text-center text-xs text-stone-500">Loading inquiries…</p>
+          ) : inquiries.length === 0 ? (
+            <EmptyState
+              title="No inquiries yet"
+              description="Messages submitted from the public Contact Desk will appear here."
+            />
+          ) : (
+            inquiries.map((inq) => (
+              <div key={inq.id} className="space-y-2 rounded-lg border border-stone-200 p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-sm font-bold text-stone-900">{inq.name}</span>
+                    <span className="ml-2 font-mono text-stone-500">{inq.mobile}</span>
+                    {inq.area && <span className="ml-2 text-brand-700">· {inq.area}</span>}
+                  </div>
+                  <Badge status={inq.status === 'new' ? 'open' : inq.status === 'contacted' ? 'in_progress' : 'resolved'}>
+                    {inq.status}
+                  </Badge>
+                </div>
+                <p className="text-stone-700">{inq.message}</p>
+                <div className="grid gap-2 pt-2 sm:grid-cols-3">
+                  <Select
+                    value={inquiryStatuses[inq.id] || inq.status}
+                    onChange={(e) => setInquiryStatuses({ ...inquiryStatuses, [inq.id]: e.target.value })}
+                    options={[
+                      { value: 'new', label: 'New' },
+                      { value: 'contacted', label: 'Contacted' },
+                      { value: 'resolved', label: 'Resolved' },
+                    ]}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Admin follow-up note..."
+                    value={inquiryNotes[inq.id] ?? inq.adminNote ?? ''}
+                    onChange={(e) => setInquiryNotes({ ...inquiryNotes, [inq.id]: e.target.value })}
+                    className="sm:col-span-2 rounded-md border border-stone-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      const updated = await erpApi.updateInquiry(inq.id, {
+                        status: inquiryStatuses[inq.id] || inq.status,
+                        adminNote: inquiryNotes[inq.id] ?? inq.adminNote ?? '',
+                      })
+                      setInquiries((prev) => prev.map((item) => (item.id === inq.id ? updated : item)))
+                      success('Inquiry updated!')
+                    } catch {
+                      error('Could not update inquiry.')
+                    }
+                  }}
+                >
+                  Save Inquiry Status
+                </Button>
+              </div>
+            ))
+          )}
         </div>
       )}
     </div>
