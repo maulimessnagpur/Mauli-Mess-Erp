@@ -49,22 +49,20 @@ const logger = createLogger({
     format.json()
   ),
   transports: [
+    new transports.Console({
+      format:
+        process.env.NODE_ENV === 'production'
+          ? format.combine(format.timestamp(), format.simple())
+          : format.combine(format.colorize(), format.simple()),
+    }),
     new transports.File({ filename: 'logs/error.log', level: 'error' }),
-    new transports.File({ filename: 'logs/combined.log' })
-  ]
+    new transports.File({ filename: 'logs/combined.log' }),
+  ],
 })
-
-if (process.env.NODE_ENV !== 'production') {
-  logger.add(new transports.Console({
-    format: format.combine(
-      format.colorize(),
-      format.simple()
-    )
-  }))
-}
 
 // Create Express app
 const app = express()
+app.set('trust proxy', 1)
 const PORT = process.env.PORT || 5000
 
 // Security middleware
