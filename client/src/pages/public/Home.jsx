@@ -122,7 +122,7 @@ export default function Home() {
               initial="hidden"
               animate="visible"
               custom={0.08}
-              className="text-4xl font-bold tracking-tight text-stone-900 sm:text-5xl lg:text-[52px] lg:leading-[1.08]"
+              className="text-3xl font-bold tracking-tight text-stone-900 sm:text-5xl lg:text-[52px] lg:leading-[1.08]"
             >
               Fresh Pure-Veg{' '}
               <span className="text-brand-600">Ghar-Ka-Khana</span>, delivered warm in Nagpur.
@@ -261,16 +261,16 @@ export default function Home() {
                     setSearchingArea(false)
                   }
                 }}
-                className="mt-2.5 flex gap-2"
+                className="mt-2.5 flex flex-col gap-2 sm:flex-row"
               >
                 <input
                   type="text"
                   value={areaQuery}
                   onChange={(e) => setAreaQuery(e.target.value)}
                   placeholder="Enter area, landmark, or pincode (e.g. Dharampeth, VNIT, 440010)"
-                  className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:border-brand-500 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:border-brand-500 focus:outline-none"
                 />
-                <Button type="submit" size="sm" variant="secondary" loading={searchingArea}>
+                <Button type="submit" size="sm" variant="secondary" loading={searchingArea} className="shrink-0">
                   <Search className="h-3.5 w-3.5" />
                   Check
                 </Button>
@@ -434,20 +434,20 @@ export default function Home() {
               </div>
 
               {/* 3 Cultural & Operational Pillars */}
-              <div className="relative mt-5 grid grid-cols-3 gap-2.5 text-center">
-                <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs">
+              <div className="relative mt-5 grid grid-cols-3 gap-1.5 text-center sm:gap-2.5">
+                <div className="rounded-xl bg-white/10 p-2 backdrop-blur-xs sm:p-3">
                   <Leaf className="mx-auto h-4 w-4 text-turmeric-400" />
-                  <p className="mt-1.5 text-xs font-bold text-white">Pure Veg</p>
+                  <p className="mt-1.5 text-[11px] font-bold text-white sm:text-xs">Pure Veg</p>
                   <p className="text-[10px] text-emerald-100/80">Dedicated Kitchen</p>
                 </div>
-                <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs">
+                <div className="rounded-xl bg-white/10 p-2 backdrop-blur-xs sm:p-3">
                   <HeartHandshake className="mx-auto h-4 w-4 text-turmeric-400" />
-                  <p className="mt-1.5 text-xs font-bold text-white">Homestyle</p>
+                  <p className="mt-1.5 text-[11px] font-bold text-white sm:text-xs">Homestyle</p>
                   <p className="text-[10px] text-emerald-100/80">Zero Soda / Colors</p>
                 </div>
-                <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs">
+                <div className="rounded-xl bg-white/10 p-2 backdrop-blur-xs sm:p-3">
                   <Truck className="mx-auto h-4 w-4 text-turmeric-400" />
-                  <p className="mt-1.5 text-xs font-bold text-white">{activeDeliveryZones.length} Zones</p>
+                  <p className="mt-1.5 text-[11px] font-bold text-white sm:text-xs">{activeDeliveryZones.length} Zones</p>
                   <p className="text-[10px] text-emerald-100/80">Across Nagpur</p>
                 </div>
               </div>

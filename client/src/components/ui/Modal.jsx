@@ -37,8 +37,8 @@ export default function Modal({ open, onClose, title, children, footer, size = '
         aria-labelledby="modal-title"
         className={`relative max-h-[90vh] w-full overflow-y-auto rounded-lg bg-white shadow-xl ${sizes[size]}`}
       >
-        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-          <h2 id="modal-title" className="text-lg font-semibold text-gray-900">
+        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 sm:px-5 sm:py-4">
+          <h2 id="modal-title" className="text-base font-semibold text-gray-900 sm:text-lg">
             {title}
           </h2>
           <button
@@ -50,9 +50,9 @@ export default function Modal({ open, onClose, title, children, footer, size = '
             ✕
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="px-4 py-3 sm:px-5 sm:py-4">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-gray-200 px-5 py-4">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-gray-200 px-4 py-3 sm:px-5 sm:py-4">
             {footer}
           </div>
         )}

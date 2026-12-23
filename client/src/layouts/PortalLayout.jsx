@@ -204,22 +204,23 @@ export default function PortalLayout({ title, sections, quickAction }) {
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#e7e2da] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
-                    <div className="flex items-center gap-3">
+                <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#e7e2da] bg-white/95 px-3 py-2.5 backdrop-blur-sm sm:px-6 sm:py-3">
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                         <button
                             type="button"
                             onClick={() => setOpen(true)}
                             aria-label="Open menu"
-                            className="rounded-lg border border-stone-200 p-1.5 text-stone-700 hover:bg-stone-100 lg:hidden"
+                            className="shrink-0 rounded-lg border border-stone-200 p-1.5 text-stone-700 hover:bg-stone-100 lg:hidden"
                         >
                             <MenuIcon className="h-5 w-5" />
                         </button>
-                        <Link to="/" className="text-xs font-semibold text-stone-500 hover:text-brand-700">
-                            ← Mauli Mess Public Site
+                        <Link to="/" className="truncate text-xs font-semibold text-stone-500 hover:text-brand-700">
+                            <span className="sm:hidden">← Public Site</span>
+                            <span className="hidden sm:inline">← Mauli Mess Public Site</span>
                         </Link>
                     </div>
 
-                    <div className="relative flex items-center gap-3">
+                    <div className="relative flex shrink-0 items-center gap-2 sm:gap-3">
                         {['super_admin', 'admin', 'manager'].includes(user?.role) && aiConnected !== null && (
                             <Link
                                 to="/admin/meals"
@@ -253,7 +254,7 @@ export default function PortalLayout({ title, sections, quickAction }) {
                         </button>
 
                         {notifOpen && (
-                            <div className="absolute right-0 top-12 z-30 w-80 rounded-xl border border-stone-200 bg-white p-3 shadow-lg">
+                            <div className="fixed inset-x-3 top-14 z-30 rounded-xl border border-stone-200 bg-white p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80">
                                 <div className="mb-2 flex items-center justify-between border-b border-stone-100 pb-2">
                                     <span className="text-xs font-semibold text-stone-900">Notifications</span>
                                     <button

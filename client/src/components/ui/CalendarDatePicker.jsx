@@ -151,7 +151,7 @@ export default function CalendarDatePicker({
         <div
           className={`absolute ${
             align === 'right' ? 'right-0' : 'left-0'
-          } z-50 mt-1.5 w-72 rounded-xl border border-stone-200 bg-white p-3.5 shadow-xl`}
+          } z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-3.5 shadow-xl`}
         >
           {/* Quick Presets */}
           {defaultPresets.length > 0 && (

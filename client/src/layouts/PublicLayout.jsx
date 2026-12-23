@@ -90,32 +90,32 @@ export default function PublicLayout() {
         <div className="flex min-h-screen flex-col bg-[#faf8f4] text-stone-900">
             {/* Clean Top Navbar — Hamburger + Brand on Left, Auth Actions on Right */}
             <header className="sticky top-0 z-30 border-b border-[#e7e2da] bg-white/95 backdrop-blur-md">
-                <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-                    <div className="flex items-center gap-3">
+                <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                         <button
                             type="button"
                             onClick={() => setSidebarOpen((v) => !v)}
                             aria-label="Open menu sidebar"
                             aria-expanded={sidebarOpen}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700"
                         >
                             <MenuIcon className="h-5 w-5" />
                         </button>
 
-                        <Link to="/" className="flex items-center gap-2.5">
-                            <BrandLogo wrapperClass="h-11 w-11 rounded-xl" />
-                            <div className="leading-tight">
-                                <span className="block text-base font-bold tracking-tight text-stone-900">
+                        <Link to="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                            <BrandLogo wrapperClass="h-9 w-9 shrink-0 rounded-xl sm:h-11 sm:w-11" />
+                            <div className="min-w-0 leading-tight">
+                                <span className="block truncate text-sm font-bold tracking-tight text-stone-900 sm:text-base">
                                     Mauli Mess
                                 </span>
-                                <span className="block text-[11px] font-medium text-emerald-700">
+                                <span className="hidden truncate text-[11px] font-medium text-emerald-700 min-[380px]:block">
                                     Pure Veg Kitchen · Nagpur
                                 </span>
                             </div>
                         </Link>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                         <PureVegBadge className="hidden sm:inline-flex" />
 
                         <button
@@ -131,7 +131,7 @@ export default function PublicLayout() {
                             <>
                                 <Link
                                     to={portalPath}
-                                    className="rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                                    className="whitespace-nowrap rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700 sm:px-3.5 sm:py-2"
                                 >
                                     Open Portal
                                 </Link>
@@ -141,13 +141,13 @@ export default function PublicLayout() {
                             <>
                                 <Link
                                     to="/login"
-                                    className="rounded-lg px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                                    className="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 sm:px-3 sm:py-2"
                                 >
                                     Sign in
                                 </Link>
                                 <Link
                                     to="/register"
-                                    className="rounded-lg bg-spice-500 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-spice-600"
+                                    className="whitespace-nowrap rounded-lg bg-spice-500 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-spice-600 sm:px-3.5 sm:py-2"
                                 >
                                     Start Tiffin
                                 </Link>

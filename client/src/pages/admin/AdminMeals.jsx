@@ -624,7 +624,7 @@ export default function AdminMeals() {
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 pt-1 text-center">
+            <div className="grid grid-cols-1 gap-2.5 pt-1 text-center sm:grid-cols-3">
               <div className="rounded-lg bg-stone-50 p-2.5">
                 <p className="text-[11px] text-stone-500">Total Members</p>
                 <p className="mt-0.5 text-xl font-bold tabular-nums text-stone-900">
@@ -645,7 +645,7 @@ export default function AdminMeals() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-xs">
+            <div className="grid grid-cols-1 gap-2 border-t border-stone-100 pt-3 text-xs sm:grid-cols-3">
               <div>
                 <span className="text-stone-500">Confirmed:</span>{' '}
                 <strong className="text-emerald-700">{forecast.counts.byTier.confirmed}</strong>
@@ -779,7 +779,7 @@ export default function AdminMeals() {
               Enter how many tiffins were cooked and eaten after {forecastSlot} to make future estimates more accurate.
             </p>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Cooked Tiffins"
                 type="number"

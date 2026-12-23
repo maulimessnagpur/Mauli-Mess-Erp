@@ -108,7 +108,7 @@ export default function ClockTimePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-1.5 w-64 rounded-xl border border-stone-200 bg-white p-3.5 shadow-xl">
+        <div className="absolute left-0 z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-3.5 shadow-xl">
           {/* Digital Readout + AM/PM Switch */}
           <div className="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2">
             <div className="flex items-center gap-1 text-lg font-bold tabular-nums">
